@@ -136,7 +136,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <div id="camBox" hidden>
    <div class="btns" style="margin-top:14px"><button id="camStart">Démarrer la caméra</button><select id="camSel" aria-label="Choix de la caméra" style="width:auto;flex:1 1 220px"></select><label class="chk" id="torchL" hidden><input type="checkbox" id="torch"> Lampe</label></div>
    <div class="prev"><canvas id="camCv" aria-label="Image de la caméra"></canvas></div>
-   <div class="btns"><button id="calib">Calibrer</button><button id="zIn">Zoom +</button><button id="zOut">Zoom −</button><button id="bgReset">Réinitialiser le fond</button></div>
+   <div class="btns"><button id="autoCal" class="primary">Calibration auto</button><button id="calib">Calibrer à la main</button><button id="zIn">Zoom +</button><button id="zOut">Zoom −</button><button id="bgReset">Réinitialiser le fond</button></div>
    <p id="camMsg" class="camMsg">Démarrez la caméra, puis calibrez avec la cible éclairée.</p>
    <div class="settings" style="margin-top:8px">
     <label>Seuil de détection (plus bas = plus sensible) <output data-o="camThr"></output><input type="range" data-k="camThr" min="15" max="250" step="5"></label>
@@ -210,7 +210,9 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
  <ol>
   <li>Dans « Source du point », choisissez la caméra. La page doit être ouverte depuis son adresse web en HTTPS (la caméra est bloquée dans l’aperçu claude.ai).</li>
   <li>Fixez le téléphone sur un pied, face à la cible ou à côté du tireur. Avec un iPhone Pro, le téléobjectif est choisi automatiquement ; sinon le téléphone peut être placé plus près, même en biais.</li>
-  <li>Éclairez la cible, touchez <b>Calibrer</b>, touchez le centre de la cible pour l’agrandir, puis les 4 points où la croix coupe le cercle extérieur : en haut, à droite, en bas, à gauche. Cette correction de perspective (homographie) permet de placer le téléphone de biais. Les cercles verts doivent alors se superposer aux anneaux.</li>
+  <li>Éclairez la cible. Touchez-la sur l’image pour la centrer, agrandissez avec <b>Zoom +</b> jusqu’à ce qu’elle remplisse environ la moitié de l’image (entière, avec un peu de mur autour), puis touchez <b>Calibration auto</b> : le site reconnaît le disque crème, la croix et le bord de la cible.</li>
+  <li>Si la calibration automatique échoue, touchez <b>Calibrer à la main</b> : touchez le centre de la cible pour l’agrandir, puis les 4 points où la croix coupe le cercle extérieur : en haut, à droite, en bas, à gauche.</li>
+  <li>Dans les deux cas, une correction de perspective (homographie) permet de placer le téléphone de biais. Les cercles verts doivent se superposer aux anneaux.</li>
   <li>Éteignez la lumière si vous le souhaitez : la calibration est gardée tant que le téléphone ne bouge pas. Un rond bleu entoure le point laser détecté.</li>
   <li>Si le point n’est pas détecté, baissez le seuil ; s’il y a de fausses détections, montez-le. « Réinitialiser le fond » aide après un changement d’éclairage.</li>
  </ol>
@@ -379,18 +381,117 @@ function homog(src,dst){const A=[],b=[];
   [A[c],A[p]]=[A[p],A[c]];[b[c],b[p]]=[b[p],b[c]];if(Math.abs(A[c][c])<1e-12)return null;
   for(let r=0;r<8;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<8;k++)A[r][k]-=f*A[c][k];b[r]-=f*b[c]}}
  return b.map((v,i)=>v/A[i][i])}
+// homographie par moindres carrés (N ≥ 4 points), avec normalisation des coordonnées
+function homogLS(src,dst){
+ const nz=P=>{const n=P.length,mx=P.reduce((a,p)=>a+p[0],0)/n,my=P.reduce((a,p)=>a+p[1],0)/n,sc=Math.sqrt(2)/(P.reduce((a,p)=>a+Math.hypot(p[0]-mx,p[1]-my),0)/n||1);return{mx,my,sc,P:P.map(p=>[(p[0]-mx)*sc,(p[1]-my)*sc])}};
+ const S=nz(src),D=nz(dst),N=Array.from({length:8},()=>new Array(8).fill(0)),r=new Array(8).fill(0);
+ S.P.forEach(([x,y],i)=>{const[u,v]=D.P[i];for(const[row,t]of[[[x,y,1,0,0,0,-u*x,-u*y],u],[[0,0,0,x,y,1,-v*x,-v*y],v]])for(let a=0;a<8;a++){r[a]+=row[a]*t;for(let b=0;b<8;b++)N[a][b]+=row[a]*row[b]}});
+ for(let c=0;c<8;c++){let p=c;for(let q=c+1;q<8;q++)if(Math.abs(N[q][c])>Math.abs(N[p][c]))p=q;[N[c],N[p]]=[N[p],N[c]];[r[c],r[p]]=[r[p],r[c]];if(Math.abs(N[c][c])<1e-12)return null;
+  for(let q=0;q<8;q++)if(q!==c){const f=N[q][c]/N[c][c];for(let k=c;k<8;k++)N[q][k]-=f*N[c][k];r[q]-=f*r[c]}}
+ const h=r.map((v,i)=>v/N[i][i]);h.push(1);
+ // H = Td⁻¹ · Hn · Ts
+ const Ts=[S.sc,0,-S.sc*S.mx,0,S.sc,-S.sc*S.my,0,0,1],Ti=[1/D.sc,0,D.mx,0,1/D.sc,D.my,0,0,1];
+ const mul=(A,B)=>{const C=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)C.push(A[3*i]*B[j]+A[3*i+1]*B[3+j]+A[3*i+2]*B[6+j]);return C};
+ const H=mul(Ti,mul(h,Ts));return H[8]?H.slice(0,8).map(v=>v/H[8]):null}
 const hApply=(h,x,y)=>{const w=h[6]*x+h[7]*y+1;return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]};
 // points de référence : la croix coupe le cercle extérieur (anneau 1) en haut, à droite, en bas, à gauche
 const TPTS=[[0,-R[0]],[R[0],0],[0,R[0]],[-R[0],0]],STEPS=['en HAUT','à DROITE','en BAS','à GAUCHE'];
+// les 4 points doivent former un quadrilatère convexe, dans l'ordre haut, droite, bas, gauche
+function quadOK(p){for(let i=0;i<4;i++){const a=p[i],b=p[(i+1)%4],c=p[(i+2)%4];if(!((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])>0))return false}return true}
+function clearCalib(){cam.H=cam.Hi=cam.roi=null;cam.pts=[];cam.bg=null;try{localStorage.removeItem(calibKey)}catch(e){}}
 function setCalib(pts){
- cam.pts=pts;cam.H=homog(pts,TPTS);cam.Hi=homog(TPTS,pts);cam.roi=null;cam.bg=null;
- if(!cam.H||!cam.Hi){cam.H=cam.Hi=null;return}
- // zone analysée : carré de la cible agrandi 2,5× (pour entendre le « hors cible »)
- const W=vid.videoWidth,Hh=vid.videoHeight,c=[[-250,-250],[250,-250],[250,250],[-250,250]].map(([x,y])=>hApply(cam.Hi,x,y));
- const xs=c.map(p=>p[0]),ys=c.map(p=>p[1]);
- const x0=clamp(Math.floor(Math.min(...xs)),0,W-8),y0=clamp(Math.floor(Math.min(...ys)),0,Hh-8);
- const x1=clamp(Math.ceil(Math.max(...xs)),x0+8,W),y1=clamp(Math.ceil(Math.max(...ys)),y0+8,Hh);
- cam.roi={x:x0,y:y0,w:x1-x0,h:y1-y0};
+ cam.H=cam.Hi=cam.roi=null;cam.bg=null;
+ if(!pts||pts.length!==4||!quadOK(pts))return false;
+ const H=homog(pts,TPTS),Hi=homog(TPTS,pts);if(!H||!Hi)return false;
+ const W=vid.videoWidth,Hh=vid.videoHeight;
+ // zone analysée : carré de la cible agrandi (2,5× si la perspective le permet), pour entendre le « hors cible »
+ for(const s0 of [250,150,105]){
+  const c=[];let ok=true;
+  for(const[x,y]of[[-s0,-s0],[s0,-s0],[s0,s0],[-s0,s0]]){if(!(Hi[6]*x+Hi[7]*y+1>.05)){ok=false;break}c.push(hApply(Hi,x,y))}
+  if(!ok)continue;
+  const xs=c.map(p=>p[0]),ys=c.map(p=>p[1]);if(![...xs,...ys].every(Number.isFinite))continue;
+  const x0=clamp(Math.floor(Math.min(...xs)),0,W-8),y0=clamp(Math.floor(Math.min(...ys)),0,Hh-8);
+  const x1=clamp(Math.ceil(Math.max(...xs)),x0+8,W),y1=clamp(Math.ceil(Math.max(...ys)),y0+8,Hh);
+  cam.pts=pts;cam.H=H;cam.Hi=Hi;cam.roi={x:x0,y:y0,w:x1-x0,h:y1-y0};return true;
+ }
+ return false;
+}
+
+/* Calibration automatique, à partir de la vue agrandie : on connaît exactement la cible
+   (disque crème sur carré rouge, croix rouge, anneaux rouges). */
+function otsu(a){const h=new Float64Array(256);for(let i=0;i<a.length;i++)h[clamp(a[i]|0,0,255)]++;
+ let sum=0;for(let i=0;i<256;i++)sum+=i*h[i];let sB=0,wB=0,best=-1,t=128;
+ for(let i=0;i<256;i++){wB+=h[i];if(!wB)continue;const wF=a.length-wB;if(!wF)break;sB+=i*h[i];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;t=i}}
+ return t+.5}
+function hull(P){P.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];
+ for(const p of P){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+ for(let i=P.length-1;i>=0;i--){const p=P[i];while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+ return lo.slice(0,-1).concat(up.slice(0,-1))}
+function autoCalib(){
+ const fail=t=>{camMsg(t);return false};
+ if(!cam.stream||!cam.src)return fail('Démarrez la caméra d’abord.');
+ const s=cam.src,sc=Math.min(1,640/Math.max(s.sw,s.sh)),w=Math.max(8,Math.round(s.sw*sc)),h=Math.max(8,Math.round(s.sh*sc)),n=w*h;
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
+ x.drawImage(vid,s.sx,s.sy,s.sw,s.sh,0,0,w,h);const d=x.getImageData(0,0,w,h).data;
+ const m=new Float32Array(n),rd=new Float32Array(n); // m : « crème » (min(V,B)), rd : « rouge » (R − max(V,B))
+ for(let i=0,j=0;i<n;i++,j+=4){const G=d[j+1],B=d[j+2];m[i]=Math.min(G,B);rd[i]=d[j]-Math.max(G,B)}
+ const thr=otsu(m),mk=new Uint8Array(n);for(let i=0;i<n;i++)mk[i]=m[i]>thr?1:0;
+ for(let p=0;p<1;p++){const o=mk.slice();for(let y=1;y<h-1;y++)for(let X=1;X<w-1;X++){const i=y*w+X;if(!o[i]&&(o[i-1]||o[i+1]||o[i-w]||o[i+w]))mk[i]=1}} // referme les traits fins
+ const lab=new Int32Array(n),comps=[],st=[];
+ for(let i=0;i<n;i++){if(!mk[i]||lab[i])continue;const cp={id:comps.length+1,a:0,b:false,sx:0,sy:0,x0:w,x1:0,y0:h,y1:0};lab[i]=cp.id;st.push(i);
+  while(st.length){const k=st.pop(),px=k%w,py=(k/w)|0;cp.a++;cp.sx+=px;cp.sy+=py;
+   if(px<cp.x0)cp.x0=px;if(px>cp.x1)cp.x1=px;if(py<cp.y0)cp.y0=py;if(py>cp.y1)cp.y1=py;if(!px||!py||px===w-1||py===h-1)cp.b=true;
+   if(px>0&&mk[k-1]&&!lab[k-1]){lab[k-1]=cp.id;st.push(k-1)}if(px<w-1&&mk[k+1]&&!lab[k+1]){lab[k+1]=cp.id;st.push(k+1)}
+   if(py>0&&mk[k-w]&&!lab[k-w]){lab[k-w]=cp.id;st.push(k-w)}if(py<h-1&&mk[k+w]&&!lab[k+w]){lab[k+w]=cp.id;st.push(k+w)}}
+  comps.push(cp)}
+ const inner=comps.filter(q=>!q.b&&q.a>n*.002).sort((a,b)=>b.a-a.a);
+ if(!inner.length)return fail('Cible non trouvée : agrandissez pour que la cible entière soit visible, avec un peu de mur autour, et bien éclairée.');
+ const M=inner[0],mcx=(M.x0+M.x1)/2,mcy=(M.y0+M.y1)/2,keep=new Set(inner.filter(q=>Math.abs(q.sx/q.a-mcx)<.5*(M.x1-M.x0)/2&&Math.abs(q.sy/q.a-mcy)<.5*(M.y1-M.y0)/2||q===M).map(q=>q.id)); // exclut le logo, dans un coin
+ const bp=[];for(let y=M.y0;y<=M.y1;y++)for(let X=M.x0;X<=M.x1;X++){const i=y*w+X;if(keep.has(lab[i])&&(!keep.has(lab[i-1])||!keep.has(lab[i+1])||!keep.has(lab[i-w])||!keep.has(lab[i+w])))bp.push([X,y])}
+ const Hl=hull(bp);if(Hl.length<5)return fail('Cible non trouvée.');
+ // ellipse initiale : moments du polygone enveloppe
+ let A=0,Cx=0,Cy=0,Ixx=0,Iyy=0,Ixy=0;
+ for(let i=0;i<Hl.length;i++){const[x0,y0]=Hl[i],[x1,y1]=Hl[(i+1)%Hl.length],k=x0*y1-x1*y0;A+=k;Cx+=(x0+x1)*k;Cy+=(y0+y1)*k;Ixx+=(x0*x0+x0*x1+x1*x1)*k;Iyy+=(y0*y0+y0*y1+y1*y1)*k;Ixy+=(x0*y1+2*x0*y0+2*x1*y1+x1*y0)*k}
+ A/=2;Cx/=6*A;Cy/=6*A;const sxx=Ixx/12/A-Cx*Cx,syy=Iyy/12/A-Cy*Cy,sxy=Ixy/24/A-Cx*Cy,det=sxx*syy-sxy*sxy;
+ if(!(det>0))return fail('Cible non trouvée.');
+ const sq=Math.sqrt(det),tt=Math.sqrt(sxx+syy+2*sq),L=[2*(sxx+sq)/tt,2*sxy/tt,2*sxy/tt,2*(syy+sq)/tt];
+ if(Math.sqrt(Math.sqrt(det))*2<15)return fail('Cible trop petite à l’écran : agrandissez davantage (Zoom +).');
+ const bil=(a,X,Y)=>{if(!(X>=0&&Y>=0&&X<w-1&&Y<h-1))return NaN;const x0=X|0,y0=Y|0,fx=X-x0,fy=Y-y0,i=y0*w+x0;return a[i]*(1-fx)*(1-fy)+a[i+1]*fx*(1-fy)+a[i+w]*(1-fx)*fy+a[i+w+1]*fx*fy};
+ // centre initial : barycentre du disque rouge de l'anneau 5 (peu déplacé par la perspective).
+ // Masque « non crème » érodé (supprime croix et anneaux fins), composante la plus proche du centre de l'enveloppe.
+ {let rm=new Uint8Array(n);for(let i=0;i<n;i++)rm[i]=m[i]>thr?0:1;
+  for(let p=0;p<2;p++){const o=rm.slice();for(let y=1;y<h-1;y++)for(let X=1;X<w-1;X++){const i=y*w+X;if(o[i]&&!(o[i-1]&&o[i+1]&&o[i-w]&&o[i+w]))rm[i]=0}}
+  const rad=Math.sqrt(Math.sqrt(det))*2,seen=new Uint8Array(n);let ta=0,tx=0,ty=0;
+  for(let y=Math.max(1,Math.round(Cy-.3*rad));y<=Math.min(h-2,Math.round(Cy+.3*rad));y++)for(let X=Math.max(1,Math.round(Cx-.3*rad));X<=Math.min(w-2,Math.round(Cx+.3*rad));X++){
+   const i0=y*w+X;if(!rm[i0]||seen[i0])continue;let a=0,sx=0,sy=0;const q=[i0];seen[i0]=1;
+   while(q.length){const k=q.pop(),px=k%w,py=(k/w)|0;a++;sx+=px;sy+=py;for(const j of[k-1,k+1,k-w,k+w])if(j>=0&&j<n&&rm[j]&&!seen[j]){seen[j]=1;q.push(j)}}
+   const fr=a/Math.abs(A);if(fr>.003&&fr<.2&&Math.hypot(sx/a-Cx,sy/a-Cy)<.3*rad){ta+=a;tx+=sx;ty+=sy}} // la croix crème coupe le disque en 4 quarts : on les regroupe
+  if(ta/Math.abs(A)>.02){Cx=tx/ta;Cy=ty/ta}}
+ const CE=92.3,mapA=th=>(u,v)=>{const co=Math.cos(th),si=Math.sin(th),ru=(co*u-si*v)/CE,rv=(si*u+co*v)/CE;return[Cx+L[0]*ru+L[1]*rv,Cy+L[2]*ru+L[3]*rv]};
+ // orientation : on cherche la croix rouge (cible supposée à peu près droite)
+ let bt=0,bs=-Infinity;
+ for(let a=-45;a<45;a+=.5){const f=mapA(a*Math.PI/180);let sc2=0;for(let k=0;k<4;k++){const ph=k*Math.PI/2;for(let r=32;r<=86;r+=2){const v=bil(rd,...f(r*Math.cos(ph),r*Math.sin(ph)));if(v===v)sc2+=v}}if(sc2>bs){bs=sc2;bt=a*Math.PI/180}}
+ // affinage : bord du disque crème (r = 92,3) et bord du disque rouge de l'anneau 5 (r = 26,4), dans 12 directions
+ // (hors croix) ; le cercle intérieur fixe le centre malgré la perspective. Homographie par moindres carrés, 8 itérations.
+ let f=mapA(bt);const DG=[20,45,70,110,135,160,200,225,250,290,315,340].map(a=>a*Math.PI/180),R5=26.4;
+ const edge=(C,P,t0,t1,up)=>{const dx=P[0]-C[0],dy=P[1]-C[1],stp=.25/Math.hypot(dx,dy),dir=t1>t0?1:-1;let pv=bil(m,C[0]+t0*dx,C[1]+t0*dy);
+  for(let t=t0+dir*stp;dir>0?t<=t1:t>=t1;t+=dir*stp){const v=bil(m,C[0]+t*dx,C[1]+t*dy);
+   if(up?(pv<=thr&&v>thr):(pv>thr&&v<=thr)){const tc=t-dir*stp*(v-thr)/(v-pv);return[C[0]+tc*dx,C[1]+tc*dy]}pv=v}return null};
+ for(let it=0;it<8;it++){
+  const C=f(0,0),src=[],dst=[];
+  for(const a of DG){const co=Math.cos(a),si=Math.sin(a);
+   const e1=edge(C,f(CE*co,CE*si),1.12,.85,true); // de l'extérieur (bord rouge) vers l'intérieur : rouge → crème
+   if(e1){src.push([CE*co,CE*si]);dst.push(e1)}
+   const e2=edge(C,f(R5*co,R5*si),.6,1.5,true);   // du centre vers l'extérieur : disque rouge → crème
+   if(e2){src.push([R5*co,R5*si]);dst.push(e2)}}
+  if(src.length<8)return fail('Bord de la cible non trouvé : vérifiez l’éclairage et le cadrage, ou calibrez à la main.');
+  const Hi2=src.length>4?homogLS(src,dst):homog(src,dst);if(!Hi2)return fail('Calibration automatique impossible.');f=(u,v)=>hApply(Hi2,u,v);
+ }
+ const pts=TPTS.map(([u,v])=>{const[X,Y]=f(u,v);return[s.sx+X/sc,s.sy+Y/sc]});
+ cam.step=-1;
+ if(!setCalib(pts)){clearCalib();return fail('Calibration automatique incohérente : recommencez ou calibrez à la main.')}
+ const ctr=hApply(cam.Hi,0,0);cam.view.cx=ctr[0];cam.view.cy=ctr[1];saveCalib();
+ camMsg('Calibration automatique faite : vérifiez que les cercles verts coïncident avec les anneaux. Sinon, touchez « Calibrer à la main ».');return true;
 }
 const calibKey='cibleSonore.calib';
 const saveCalib=()=>{try{localStorage.setItem(calibKey,JSON.stringify({pts:cam.pts,w:vid.videoWidth,h:vid.videoHeight,dev:cam.dev,view:cam.view}))}catch(e){}};
@@ -439,7 +540,7 @@ function camMsgUpd(){
  if(!cam.stream)return camMsg('Démarrez la caméra, puis calibrez avec la cible éclairée.');
  if(cam.step===0)return camMsg('Touchez le centre de la cible pour l’agrandir (ou utilisez Zoom + / −).');
  if(cam.step>0)return camMsg(`Touchez le point où la croix coupe le cercle extérieur, ${STEPS[cam.step-1]} (point ${cam.step} sur 4).`);
- camMsg(cam.H?'Calibration faite : les cercles verts doivent coïncider avec les anneaux. Allumez le laser : un rond bleu suit le point détecté.':'Caméra prête. Éclairez la cible puis touchez « Calibrer ».');
+ camMsg(cam.H?'Calibration faite : les cercles verts doivent coïncider avec les anneaux. Allumez le laser : un rond bleu suit le point détecté.':'Caméra prête. Éclairez la cible, touchez-la sur l’image pour la centrer, agrandissez avec Zoom + jusqu’à ce qu’elle remplisse environ la moitié de l’image, puis touchez « Calibration auto ».');
 }
 function updInfo(){
  let t=`${vid.videoWidth}×${vid.videoHeight} px · signal ${Math.round(cam.maxD)} (seuil ${S.camThr})`;
@@ -463,25 +564,30 @@ async function camStart(devId,auto){
  const caps=cam.track.getCapabilities?cam.track.getCapabilities():{};$('#torchL').hidden=!caps.torch;$('#torch').checked=false;
  cam.dev=curId;cam.view={cx:vid.videoWidth/2,cy:vid.videoHeight/2,z:1};cam.bg=null;cam.step=-1;
  const sv=load(calibKey,null);
- if(sv&&sv.w===vid.videoWidth&&sv.h===vid.videoHeight&&sv.dev===curId){setCalib(sv.pts);if(sv.view)cam.view=sv.view}else{cam.H=cam.Hi=null;cam.pts=[];cam.roi=null}
+ if(sv&&sv.w===vid.videoWidth&&sv.h===vid.videoHeight&&sv.dev===curId&&setCalib(sv.pts)){if(sv.view)cam.view=sv.view}else clearCalib();
  $('#camStart').textContent='Redémarrer la caméra';camMsgUpd();
- const gen=cam.gen,tick=()=>{if(gen!==cam.gen)return;process(performance.now());drawPrev();updInfo();sched()},
+ let errShown=false;
+ const gen=cam.gen,tick=()=>{if(gen!==cam.gen)return;
+   try{process(performance.now());drawPrev();updInfo()}catch(e){console.error(e);if(!errShown){errShown=true;camMsg('Erreur de traitement ('+e.message+'). Touchez « Calibrer à la main » ou « Calibration auto ».')}}
+   sched()},
   sched=()=>vid.requestVideoFrameCallback?vid.requestVideoFrameCallback(tick):requestAnimationFrame(tick);
  sched();
 }
 $('#camStart').onclick=()=>{ensureAudio();camStart()};
 $('#camSel').onchange=e=>camStart(e.target.value,true);
 $('#torch').onchange=e=>{if(cam.track)cam.track.applyConstraints({advanced:[{torch:e.target.checked}]}).catch(()=>{e.target.checked=false})};
-$('#calib').onclick=()=>{if(!cam.stream)return camMsgUpd();cam.step=0;cam.tmp=[];cam.view={cx:vid.videoWidth/2,cy:vid.videoHeight/2,z:1};camMsgUpd()};
+$('#calib').onclick=()=>{if(!cam.stream)return camMsgUpd();clearCalib();cam.step=0;cam.tmp=[];cam.view={cx:vid.videoWidth/2,cy:vid.videoHeight/2,z:1};camMsgUpd()};
+$('#autoCal').onclick=()=>{if(!cam.stream)return camMsgUpd();clearCalib();cam.step=-1;try{autoCalib()}catch(e){console.error(e);camMsg('Calibration automatique impossible ('+e.message+').')}};
 const zoom=f=>{if(!cam.stream)return;const v=cam.view;v.z=clamp(v.z*f,1,16);if(cam.src){v.cx=cam.src.sx+cam.src.sw/2;v.cy=cam.src.sy+cam.src.sh/2}};
 $('#zIn').onclick=()=>zoom(1.5);$('#zOut').onclick=()=>zoom(1/1.5);
 $('#bgReset').onclick=()=>{cam.bg=null};
 cv.addEventListener('pointerdown',e=>{
- if(cam.step<0||!cam.src)return;e.preventDefault();
+ if(!cam.src)return;e.preventDefault();
  const b=cv.getBoundingClientRect(),u=cam.src.sx+(e.clientX-b.left)/b.width*cam.src.sw,w=cam.src.sy+(e.clientY-b.top)/b.height*cam.src.sh;
+ if(cam.step<0){cam.view.cx=u;cam.view.cy=w;return} // hors calibration : toucher recentre l'image
  if(cam.step===0){cam.view={cx:u,cy:w,z:Math.max(cam.view.z,4)};cam.step=1;cam.tmp=[]}
- else{cam.tmp.push([u,w]);if(cam.tmp.length===4){setCalib(cam.tmp.slice());cam.step=-1;if(cam.H)saveCalib();else camMsg('Points incohérents, recommencez.')}else cam.step++}
- if(cam.step!==-1||cam.H)camMsgUpd();
+ else{cam.tmp.push([u,w]);if(cam.tmp.length===4){cam.step=-1;if(setCalib(cam.tmp.slice()))saveCalib();else{clearCalib();return camMsg('Points incohérents (ordre attendu : haut, droite, bas, gauche). Touchez « Calibrer à la main » pour recommencer.')}}else cam.step++}
+ camMsgUpd();
 });
 function updSource(){const c=S.source==='camera';$('#camBox').hidden=!c;if(!c)camStop();
  $('#hint').textContent=c?'Mode caméra : démarrez la caméra, calibrez la cible éclairée, puis visez avec le pointeur laser. Relâchez le bouton du laser pour tirer.':S.laser==='hold'?'Mode trackpad : maintenez le clic (ou la touche Espace) pour allumer le laser, guidez-vous à l’oreille, relâchez pour tirer.':'Mode trackpad : le laser suit la souris sur la cible. Tirez avec le déclenchement choisi, ou la touche Entrée.'}
