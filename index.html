@@ -144,6 +144,8 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
    <div class="btns" style="margin-top:14px"><button id="camStart">Démarrer la caméra</button><select id="camSel" aria-label="Choix de la caméra" style="width:auto;flex:1 1 220px"></select><label class="chk" id="torchL" hidden><input type="checkbox" id="torch"> Lampe</label></div>
    <div class="prev"><canvas id="camCv" aria-label="Image de la caméra"></canvas></div>
    <div class="btns"><button id="autoCal" class="primary">Calibration auto</button><button id="calib">Calibrer à la main</button><button id="zIn">Zoom +</button><button id="zOut">Zoom −</button><button id="bgReset">Réinitialiser le fond</button></div>
+   <div class="btns" style="margin-top:8px"><button id="recBtn">Enregistrer (débogage)</button><label class="btn" style="cursor:pointer">Ouvrir une vidéo…<input type="file" id="vidFile" accept="video/*" hidden></label></div>
+   <div class="btns" id="recOut" style="margin-top:8px"></div>
    <p id="camMsg" class="camMsg">Démarrez la caméra, puis calibrez avec la cible éclairée.</p>
    <div class="settings" style="margin-top:8px">
     <label>Seuil de détection (plus bas = plus sensible) <output data-o="camThr"></output><input type="range" data-k="camThr" min="15" max="250" step="5"></label>
@@ -176,7 +178,8 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
    <label>Amplitude de la secousse <output data-o="flick"></output><input type="range" data-k="flick" min="1" max="10" step="0.5"></label>
   </fieldset>
   <fieldset><legend>Voix et simulation</legend>
-   <label>Direction annoncée<select data-k="dir"><option value="clock">Horloge (« 4, à 2 heures »)</option><option value="words">Mots (« 4, en haut à droite »)</option><option value="none">Aucune</option></select></label>
+   <label>Direction annoncée<select data-k="dir"><option value="clock">Horloge (« 4, à 2 heures »)</option><option value="words">Mots (« 4, en haut à droite »)</option><option value="short">Court (« 4, haut-droite »)</option><option value="none">Aucune</option></select></label>
+   <label class="chk"><input type="checkbox" data-k="outVoice"> Annoncer « hors cible » et sa direction</label>
    <label>Débit de la voix <output data-o="rate"></output><input type="range" data-k="rate" min="0.7" max="1.8" step="0.1"></label>
    <label>Tremblement simulé de la main <output data-o="tremor"></output><input type="range" data-k="tremor" min="0" max="2" step="0.1"></label>
    <label>Taille réelle de la cible (cm de côté)<input type="number" data-k="size" min="5" max="100" step="0.5"></label>
@@ -223,6 +226,9 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <li>Si la calibration automatique échoue, touchez <b>Calibrer à la main</b> : touchez le centre de la cible pour l’agrandir, puis les 4 points où la croix coupe le cercle extérieur : en haut, à droite, en bas, à gauche.</li>
   <li>Dans les deux cas, une correction de perspective (homographie) permet de placer le téléphone de biais. Les cercles verts doivent se superposer aux anneaux.</li>
   <li>Éteignez la lumière si vous le souhaitez : la calibration est gardée tant que le téléphone ne bouge pas. Un rond bleu entoure le point laser détecté.</li>
+  <li>« Calibration auto » attend 3 secondes (bips) avant de mesurer, pour que le téléphone ne bouge plus après l’appui. Une vérification automatique a lieu 5 s plus tard, puis toutes les minutes quand le laser est éteint et la pièce éclairée : elle affine la calibration si elle est proche, et prévient si la cible semble avoir bougé.</li>
+  <li>Un point n’est accepté que s’il est très lumineux, compact, et vu sur 3 images de suite au même endroit : les reflets, la texture du mur et les petits mouvements du téléphone sont ignorés.</li>
+  <li>Pour le débogage : « Enregistrer » produit la vidéo de la caméra et un journal des détections à télécharger ; « Ouvrir une vidéo… » rejoue une vidéo comme si c’était la caméra.</li>
   <li>Si le point n’est pas détecté, baissez le seuil ; s’il y a de fausses détections, montez-le. « Réinitialiser le fond » aide après un changement d’éclairage.</li>
  </ol>
 
@@ -232,7 +238,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <li><b>Mode Axes</b> : la hauteur des bips indique le haut et le bas (aigu = haut) ; leur rythme indique la gauche et la droite. L’option « Inverser » échange les deux. Deux curseurs règlent l’intervalle des bips lents et rapides.</li>
   <li><b>Stéréo</b> : avec des écouteurs, le son se déplace à gauche ou à droite avec le point.</li>
   <li><b>Centre</b> : dans l’anneau 5, une nappe douce s’ajoute ; dans l’anneau 6, un accord clair remplace les autres sons.</li>
-  <li><b>Hors cible</b> : un tic grave, lent. Laser éteint : silence.</li>
+  <li><b>Hors cible</b> : un tic grave, lent, et toutes les 3 s une annonce de la position du point (« Hors cible, en haut »), selon le format de direction choisi. Laser éteint : silence.</li>
  </ul>
 
  <h3>Le tir</h3>
@@ -267,7 +273,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 const R=[90.1,73.8,58.2,42.3,26.4,9.9]; // rayons des anneaux 1..6 (demi-côté de la cible = 100)
 const $=s=>document.querySelector(s);
 const svg=$('#target'),fig=$('#fig'),dot=$('#dot');
-const DEF={mode:'dist',tempo:'mono',slow:0.3,fast:0.08,invert:false,stereo:true,center:'56',vol:0.7,laser:'hold',trigger:'off',win:0.5,flick:4,flickDir:'up',tremor:0.3,dir:'clock',rate:1.1,size:15,source:'mouse',camThr:60,camHold:120};
+const DEF={mode:'dist',tempo:'mono',slow:0.3,fast:0.08,invert:false,stereo:true,center:'56',vol:0.7,laser:'hold',trigger:'off',win:0.5,flick:4,flickDir:'up',tremor:0.3,dir:'clock',rate:1.1,size:15,source:'mouse',camThr:60,camHold:200,outVoice:true};
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 let S={...DEF,...load('cibleSonore.settings',{})};
 let shots=load('cibleSonore.shots',[]);
@@ -316,7 +322,7 @@ function beep(t,f,dur,type,v){const o=A.ctx.createOscillator(),g=A.ctx.createGai
 function shotSound(){if(!A)return;const c=A.ctx,n=Math.floor(c.sampleRate*.09),b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);
  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,4);const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=.8;s.connect(g).connect(A.master);s.start()}
 
-let pauseUntil=0;
+let pauseUntil=0,outSince=0,nextOut=0;
 function guide(on,x,y,now){
  if(!A)return;const t=A.ctx.currentTime,set=(p,v,tc)=>p.setTargetAtTime(v,t,tc||.02);
  const silent=!on||now<pauseUntil,d=Math.hypot(x,y);
@@ -327,6 +333,8 @@ function guide(on,x,y,now){
  const toneOn=zone==='in'&&S.mode==='dist';
  if(toneOn)set(A.tone.frequency,220*Math.pow(6,1-d/R[0]),.03);
  set(A.tg.gain,toneOn?.35:0,.015);
+ // hors cible : annonce vocale de la position du point, toutes les 3 s
+ if(zone==='out'&&S.outVoice){if(!outSince)outSince=now;if(now-outSince>500&&now>nextOut){speak('Hors cible, '+direction(x,y,S.dir==='none'?'short':S.dir));nextOut=now+3000}}else outSince=0;
  if(!(zone==='out'||(zone==='in'&&S.mode==='axes'))){A.next=0;return}
  if(A.next<t)A.next=t+.01;
  while(A.next<t+.08){
@@ -352,7 +360,8 @@ function speak(txt,cb){
 /* ---------- Tirs ---------- */
 const WORDS=['en haut','en haut à droite','à droite','en bas à droite','en bas','en bas à gauche','à gauche','en haut à gauche'];
 const angle=(x,y)=>(Math.atan2(x,-y)*180/Math.PI+360)%360;
-function direction(x,y,mode){const a=angle(x,y);
+const SHORT=['haut','haut-droite','droite','bas-droite','bas','bas-gauche','gauche','haut-gauche'];
+function direction(x,y,mode){const a=angle(x,y);if(mode==='short')return SHORT[Math.round(a/45)%8];
  if(mode==='clock'){const h=Math.round(a/30)%12||12;return `à ${h} heure${h>1?'s':''}`}
  return mode==='words'?WORDS[Math.round(a/45)%8]:''}
 function phrase(s){if(s.score===6)return '6, centre !';const dir=direction(s.x,s.y,S.dir),head=s.score?String(s.score):'Hors cible';return dir?`${head}, ${dir}`:head}
@@ -437,8 +446,8 @@ function hull(P){P.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0
  for(const p of P){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
  for(let i=P.length-1;i>=0;i--){const p=P[i];while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
  return lo.slice(0,-1).concat(up.slice(0,-1))}
-function autoCalib(){
- const fail=t=>{camMsg(t);return false};
+function autoCalib(dry){
+ const fail=t=>{if(!dry)camMsg(t);return false};
  if(!cam.stream||!cam.src)return fail('Démarrez la caméra d’abord.');
  const s=cam.src,sc=Math.min(1,640/Math.max(s.sw,s.sh)),w=Math.max(8,Math.round(s.sw*sc)),h=Math.max(8,Math.round(s.sh*sc)),n=w*h;
  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
@@ -498,36 +507,59 @@ function autoCalib(){
   const Hi2=src.length>4?homogLS(src,dst):homog(src,dst);if(!Hi2)return fail('Calibration automatique impossible.');f=(u,v)=>hApply(Hi2,u,v);
  }
  const pts=TPTS.map(([u,v])=>{const[X,Y]=f(u,v);return[s.sx+X/sc,s.sy+Y/sc]});
+ if(dry)return pts;
  cam.step=-1;
  if(!setCalib(pts)){clearCalib();return fail('Calibration automatique incohérente : recommencez ou calibrez à la main.')}
- const ctr=hApply(cam.Hi,0,0);cam.view.cx=ctr[0];cam.view.cy=ctr[1];saveCalib();
+ const ctr=hApply(cam.Hi,0,0);cam.view.cx=ctr[0];cam.view.cy=ctr[1];saveCalib();scheduleRecheck(5000);
  camMsg('Calibration automatique faite : vérifiez que les cercles verts coïncident avec les anneaux. Sinon, touchez « Calibrer à la main ».');return true;
 }
 const calibKey='cibleSonore.calib';
 const saveCalib=()=>{try{localStorage.setItem(calibKey,JSON.stringify({pts:cam.pts,w:vid.videoWidth,h:vid.videoHeight,dev:cam.dev,view:cam.view}))}catch(e){}};
 
+/* Détecteur du point laser (fonction pure, testée hors ligne sur une vidéo réelle).
+   Un candidat doit : 1) dépasser nettement le fond (seuil réglable, et 12× le bruit moyen de l'image),
+   2) être presque saturé en rouge, 3) être compact (la moitié au moins des pixels forts autour du pic).
+   Acquisition : 3 images d'affilée au même endroit. Ensuite, le suivi accepte un point plus faible
+   près de la dernière position (le point ressort moins sur le rouge de la cible). */
+function detect(cur,bg,red,pw,ph,st,thr){
+ const n=pw*ph;let maxD=0,mi=0,sum=0;
+ for(let i=0;i<n;i++){const v=cur[i]-bg[i];sum+=v>0?v:-v;if(v>maxD){maxD=v;mi=i}}
+ const mean=sum/n,mx=mi%pw,my=(mi/pw)|0,half=maxD*.5,r=12;let tot=0,near=0;
+ for(let i=0;i<n;i++)if(cur[i]-bg[i]>half){tot++;const x=i%pw,y=(i/pw)|0;if(x-mx<=r&&mx-x<=r&&y-my<=r&&my-y<=r)near++}
+ let rp=0;for(let y=Math.max(0,my-1);y<=Math.min(ph-1,my+1);y++)for(let x=Math.max(0,mx-1);x<=Math.min(pw-1,mx+1);x++)if(red[y*pw+x]>rp)rp=red[y*pw+x];
+ const conc=tot?near/tot:0,dist=Math.hypot(mx-st.px,my-st.py);
+ const strong=maxD>=Math.max(thr,12*mean)&&rp>=225&&conc>=.5;
+ const weak=st.trk&&dist<=40&&maxD>=Math.max(.5*thr,8*mean)&&rp>=210&&conc>=.3;
+ const cand=strong||weak;
+ st.run=cand?(st.run>0&&dist<=40?st.run+1:1):0;
+ if(cand){st.px=mx;st.py=my}
+ const det=cand&&(st.trk||st.run>=3);
+ if(det){st.trk=true;st.miss=0}else if(++st.miss>8)st.trk=false;
+ return{det,mx,my,maxD,mean,conc,rp};
+}
+/*FIN-DETECT*/
+const dst={trk:false,miss:99,run:0,px:-999,py:-999};
 function process(now){
  if(!cam.stream||vid.readyState<2||!vid.videoWidth)return;
  const W=vid.videoWidth,Hh=vid.videoHeight,roi=cam.roi||{x:0,y:0,w:W,h:Hh};
- const sc=Math.min(1,400/Math.max(roi.w,roi.h)),pw=Math.max(1,Math.round(roi.w*sc)),ph=Math.max(1,Math.round(roi.h*sc));
+ const sc=Math.min(1,720/Math.max(roi.w,roi.h)),pw=Math.max(1,Math.round(roi.w*sc)),ph=Math.max(1,Math.round(roi.h*sc));
  if(pc.width!==pw||pc.height!==ph){pc.width=pw;pc.height=ph;cam.bg=null}
  pctx.drawImage(vid,roi.x,roi.y,roi.w,roi.h,0,0,pw,ph);
  const d=pctx.getImageData(0,0,pw,ph).data,n=pw*ph;
- if(!cam.cur||cam.cur.length!==n){cam.cur=new Float32Array(n);cam.bg=null}
- const cur=cam.cur;for(let i=0,j=0;i<n;i++,j+=4)cur[i]=d[j]+.5*(d[j+1]+d[j+2]); // rouge + luminosité
- if(!cam.bg){cam.bg=Float32Array.from(cur);cam.det=false;return}
- const bg=cam.bg;let maxD=0,mi=-1;
- for(let i=0;i<n;i++){const v=cur[i]-bg[i];if(v>maxD){maxD=v;mi=i}}
- cam.maxD=maxD;const det=maxD>S.camThr*(cam.det?.7:1);
- const mx=mi%pw,my=(mi/pw)|0,r=6;
+ if(!cam.cur||cam.cur.length!==n){cam.cur=new Float32Array(n);cam.red=new Uint8Array(n);cam.bg=null}
+ const cur=cam.cur,red=cam.red;for(let i=0,j=0;i<n;i++,j+=4){cur[i]=d[j]+.5*(d[j+1]+d[j+2]);red[i]=d[j]} // rouge + luminosité
+ if(!cam.bg){cam.bg=Float32Array.from(cur);cam.det=false;dst.trk=false;dst.run=0;return}
+ const bg=cam.bg,o=detect(cur,bg,red,pw,ph,dst,S.camThr),{det,mx,my}=o,r=6;
+ cam.maxD=o.maxD;cam.dbg=o;
  if(det){ // barycentre des pixels nettement au-dessus du fond, autour du maximum
   let sw=0,sx=0,sy=0;
   for(let y=Math.max(0,my-r);y<=Math.min(ph-1,my+r);y++)for(let x=Math.max(0,mx-r);x<=Math.min(pw-1,mx+r);x++){
-   const v=cur[y*pw+x]-bg[y*pw+x];if(v>maxD*.5){sw+=v;sx+=v*x;sy+=v*y}}
+   const v=cur[y*pw+x]-bg[y*pw+x];if(v>o.maxD*.5){sw+=v;sx+=v*x;sy+=v*y}}
   cam.vx=roi.x+(sx/sw+.5)/sc;cam.vy=roi.y+(sy/sw+.5)/sc;cam.lastSeen=now;
   if(cam.H)[cam.x,cam.y]=hApply(cam.H,cam.vx,cam.vy);
  }
  cam.det=det;
+ if(rec.on)rec.log.push([Math.round(now-rec.t0),det?1:0,+cam.vx.toFixed(1),+cam.vy.toFixed(1),+cam.x.toFixed(2),+cam.y.toFixed(2),Math.round(o.maxD),+o.mean.toFixed(1),+o.conc.toFixed(2),o.rp]);
  // mise à jour lente du fond, sauf autour du point laser
  for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){if(det&&Math.abs(x-mx)<=2*r&&Math.abs(y-my)<=2*r)continue;const i=y*pw+x;bg[i]+=.05*(cur[i]-bg[i])}
 }
@@ -557,14 +589,14 @@ function updInfo(){
  if(cam.H){const[a,b]=[cam.pts[1],cam.pts[3]];t+=` · cercle extérieur ≈ ${Math.round(Math.hypot(a[0]-b[0],a[1]-b[1]))} px de diamètre`}
  $('#camInfo').textContent=t;
 }
-function camStop(){cam.gen++;if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;cam.det=false}
+function camStop(){if(rec.on)stopRec();cam.gen++;if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;cam.det=false}
 async function camStart(devId,auto){
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return camMsg('Caméra indisponible : la page doit être ouverte en HTTPS (ou sur localhost), hors de claude.ai.');
  camStop();camMsg('Ouverture de la caméra…');
  const c={audio:false,video:{width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:30}}};
  if(devId)c.video.deviceId={exact:devId};else c.video.facingMode={ideal:'environment'};
  try{cam.stream=await navigator.mediaDevices.getUserMedia(c)}catch(e){return camMsg('Accès à la caméra refusé ou impossible ('+e.name+').')}
- cam.track=cam.stream.getVideoTracks()[0];vid.srcObject=cam.stream;
+ cam.track=cam.stream.getVideoTracks()[0];vid.removeAttribute('src');vid.loop=false;vid.srcObject=cam.stream;
  await vid.play().catch(()=>{});
  if(!vid.videoWidth)await new Promise(r=>vid.addEventListener('loadedmetadata',r,{once:true}));
  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
@@ -572,17 +604,26 @@ async function camStart(devId,auto){
  if(!devId&&!auto){const tele=devs.find(d=>/t[ée]l[ée]|telephoto/i.test(d.label));if(tele&&tele.deviceId!==curId)return camStart(tele.deviceId,true)}
  $('#camSel').innerHTML=devs.map((d,i)=>`<option value="${esc(d.deviceId)}"${d.deviceId===curId?' selected':''}>${esc(d.label||'Caméra '+(i+1))}</option>`).join('');
  const caps=cam.track.getCapabilities?cam.track.getCapabilities():{};$('#torchL').hidden=!caps.torch;$('#torch').checked=false;
+ camInit(curId);
+}
+function camInit(curId){
  cam.dev=curId;cam.view={cx:vid.videoWidth/2,cy:vid.videoHeight/2,z:1};cam.bg=null;cam.step=-1;
  const sv=load(calibKey,null);
- if(sv&&sv.w===vid.videoWidth&&sv.h===vid.videoHeight&&sv.dev===curId&&setCalib(sv.pts)){if(sv.view)cam.view=sv.view}else clearCalib();
+ if(sv&&sv.w===vid.videoWidth&&sv.h===vid.videoHeight&&sv.dev===curId&&setCalib(sv.pts)){if(sv.view)cam.view=sv.view;scheduleRecheck(5000)}else clearCalib();
  $('#camStart').textContent='Redémarrer la caméra';camMsgUpd();
  let errShown=false;
  const gen=cam.gen,tick=()=>{if(gen!==cam.gen)return;
-   try{process(performance.now());drawPrev();updInfo()}catch(e){console.error(e);if(!errShown){errShown=true;camMsg('Erreur de traitement ('+e.message+'). Touchez « Calibrer à la main » ou « Calibration auto ».')}}
+   try{const now=performance.now();process(now);drawPrev();updInfo();recheck(now)}catch(e){console.error(e);if(!errShown){errShown=true;camMsg('Erreur de traitement ('+e.message+'). Touchez « Calibrer à la main » ou « Calibration auto ».')}}
    sched()},
   sched=()=>vid.requestVideoFrameCallback?vid.requestVideoFrameCallback(tick):requestAnimationFrame(tick);
  sched();
 }
+// Source « fichier vidéo » : rejoue un enregistrement comme si c'était la caméra (débogage)
+$('#vidFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;ensureAudio();camStop();
+ vid.srcObject=null;vid.src=URL.createObjectURL(f);vid.loop=true;vid.muted=true;
+ await vid.play().catch(()=>{});if(!vid.videoWidth)await new Promise(r=>vid.addEventListener('loadedmetadata',r,{once:true}));
+ cam.stream={getTracks:()=>[],file:true};cam.track=null;$('#torchL').hidden=true;$('#camSel').innerHTML=`<option>${esc(f.name)}</option>`;
+ camInit('fichier:'+f.name);e.target.value=''};
 $('#camStart').onclick=()=>{ensureAudio();camStart()};
 $('#camSel').onchange=e=>camStart(e.target.value,true);
 $('#torch').onchange=e=>{if(cam.track)cam.track.applyConstraints({advanced:[{torch:e.target.checked}]}).catch(()=>{e.target.checked=false})};
@@ -593,9 +634,13 @@ function viewLum(){if(!cam.src)return 255;const c=document.createElement('canvas
 const setTorch=on=>cam.track?cam.track.applyConstraints({advanced:[{torch:on}]}).then(()=>true,()=>false):Promise.resolve(false);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let calBusy=false;
+// compte à rebours : laisse le téléphone se stabiliser après l'appui sur le bouton
+async function countdown(){for(let k=3;k>0;k--){camMsg(`Calibration dans ${k}… ne touchez plus le téléphone.`);if(A)beep(A.ctx.currentTime+.01,880,.08,'sine',.4);await wait(1000)}}
 $('#autoCal').onclick=async()=>{
- if(!cam.stream)return camMsgUpd();if(calBusy)return;calBusy=true;clearCalib();cam.step=-1;
- const caps=cam.track.getCapabilities?cam.track.getCapabilities():{},dark=viewLum()<70,wasOn=$('#torch').checked;let lit=false;
+ if(!cam.stream)return camMsgUpd();if(calBusy)return;calBusy=true;
+ try{await countdown()}catch(e){}
+ clearCalib();cam.step=-1;
+ const caps=cam.track&&cam.track.getCapabilities?cam.track.getCapabilities():{},dark=viewLum()<70,wasOn=$('#torch').checked;let lit=false;
  try{
   if(dark&&caps.torch&&!wasOn){camMsg('Image sombre : j’allume la lampe le temps de la calibration…');lit=await setTorch(true);if(lit)await wait(900)} // laisse l'exposition se stabiliser
   let ok=autoCalib();
@@ -605,6 +650,44 @@ $('#autoCal').onclick=async()=>{
  if(lit){await setTorch(false);cam.bg=null} // lampe éteinte : le point laser ressort mieux dans le noir ; on réapprend le fond
  calBusy=false;
 };
+/* Recalibration de contrôle : 5 s après une calibration, puis toutes les 60 s, quand le laser est éteint
+   depuis 3 s et l'image assez claire. La nouvelle calibration n'est gardée que si elle est proche de l'ancienne
+   (moins de 3 % du diamètre) ; sinon on prévient que la cible ou le téléphone a bougé. */
+let recheckAt=0;
+function scheduleRecheck(ms){recheckAt=performance.now()+ms}
+function recheck(now){
+ if(!recheckAt||now<recheckAt||calBusy||!cam.H||cam.step>=0||now-cam.lastSeen<3000)return;
+ recheckAt=now+60000;if(viewLum()<70)return;
+ let pts=null;try{pts=autoCalib(true)}catch(e){}
+ if(!pts)return;
+ const old=cam.pts,dia=Math.hypot(old[1][0]-old[3][0],old[1][1]-old[3][1]),dev=Math.max(...pts.map((p,i)=>Math.hypot(p[0]-old[i][0],p[1]-old[i][1])));
+ if(dev<.03*dia){if(setCalib(pts))saveCalib();else setCalib(old)}
+ else camMsg(`Attention : la cible semble avoir bougé (écart ${Math.round(dev)} px). Touchez « Calibration auto » pour recalibrer.`);
+}
+
+/* Enregistrement de débogage : vidéo brute de la caméra + journal des détections (JSON) */
+const rec={on:false,t0:0,wall:0,log:[],mr:null,chunks:[]};
+const pad=v=>String(v).padStart(2,'0');
+function stopRec(){rec.on=false;try{rec.mr.stop()}catch(e){}$('#recBtn').textContent='Enregistrer (débogage)';camMsg('Enregistrement terminé : téléchargez la vidéo et le journal ci-dessous.')}
+$('#recBtn').onclick=()=>{
+ if(rec.on)return stopRec();
+ if(!cam.stream||!cam.track)return camMsg('Démarrez la caméra (on ne peut pas enregistrer une vidéo ouverte depuis un fichier).');
+ if(!window.MediaRecorder)return camMsg('Enregistrement vidéo non disponible dans ce navigateur.');
+ const type=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+ try{rec.mr=new MediaRecorder(cam.stream,type?{mimeType:type,videoBitsPerSecond:12e6}:{})}catch(e){return camMsg('Enregistrement impossible ('+e.message+').')}
+ rec.chunks=[];rec.log=[];$('#recOut').innerHTML='';
+ rec.mr.ondataavailable=e=>{if(e.data&&e.data.size)rec.chunks.push(e.data)};
+ rec.mr.onstop=()=>{
+  const vb=new Blob(rec.chunks,{type:rec.mr.mimeType||type||'video/mp4'}),ext=/webm/.test(vb.type)?'webm':'mp4',d=new Date(rec.wall);
+  const stamp=`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  const meta={debut:stamp,video:[vid.videoWidth,vid.videoHeight],roi:cam.roi,calibration:cam.pts,reglages:S,
+   colonnes:['t_ms','detecte','vx','vy','x_cible','y_cible','signal','bruit','compacite','rouge'],journal:rec.log};
+  const jb=new Blob([JSON.stringify(meta)],{type:'application/json'});
+  $('#recOut').innerHTML=`<a class="btn" href="${URL.createObjectURL(vb)}" download="cible-${stamp}.${ext}">Télécharger la vidéo</a> <a class="btn" href="${URL.createObjectURL(jb)}" download="cible-${stamp}.json">Télécharger le journal</a>`;
+ };
+ rec.t0=performance.now();rec.wall=Date.now();rec.on=true;rec.mr.start(1000);
+ $('#recBtn').textContent='Arrêter l’enregistrement';camMsg('Enregistrement en cours…');
+};
 const zoom=f=>{if(!cam.stream)return;const v=cam.view;v.z=clamp(v.z*f,1,16);if(cam.src){v.cx=cam.src.sx+cam.src.sw/2;v.cy=cam.src.sy+cam.src.sh/2}};
 $('#zIn').onclick=()=>zoom(1.5);$('#zOut').onclick=()=>zoom(1/1.5);
 $('#bgReset').onclick=()=>{cam.bg=null};
@@ -613,7 +696,7 @@ cv.addEventListener('pointerdown',e=>{
  const b=cv.getBoundingClientRect(),u=cam.src.sx+(e.clientX-b.left)/b.width*cam.src.sw,w=cam.src.sy+(e.clientY-b.top)/b.height*cam.src.sh;
  if(cam.step<0){cam.view.cx=u;cam.view.cy=w;return} // hors calibration : toucher recentre l'image
  if(cam.step===0){cam.view={cx:u,cy:w,z:Math.max(cam.view.z,4)};cam.step=1;cam.tmp=[]}
- else{cam.tmp.push([u,w]);if(cam.tmp.length===4){cam.step=-1;if(setCalib(cam.tmp.slice()))saveCalib();else{clearCalib();return camMsg('Points incohérents (ordre attendu : haut, droite, bas, gauche). Touchez « Calibrer à la main » pour recommencer.')}}else cam.step++}
+ else{cam.tmp.push([u,w]);if(cam.tmp.length===4){cam.step=-1;if(setCalib(cam.tmp.slice())){saveCalib();scheduleRecheck(5000)}else{clearCalib();return camMsg('Points incohérents (ordre attendu : haut, droite, bas, gauche). Touchez « Calibrer à la main » pour recommencer.')}}else cam.step++}
  camMsgUpd();
 });
 function updSource(){const c=S.source==='camera';$('#camBox').hidden=!c;if(!c)camStop();
