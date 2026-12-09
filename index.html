@@ -24,7 +24,7 @@
  --bg:light-dark(#f6efe2,#150d0c);--panel:light-dark(#fffaf1,#211412);--ink:light-dark(#26110f,#f6ece0);
  --muted:light-dark(#6d5650,#b9a39b);--red:light-dark(#c92e27,#ec5148);--line:light-dark(rgba(38,17,15,.14),rgba(246,236,224,.15));--on:#fff}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
 h1,h2,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05}
 h1{font-size:clamp(32px,5vw,46px);margin:0}
@@ -42,9 +42,17 @@ a.btn{display:inline-flex;align-items:center;font:600 16px Barlow,sans-serif;min
 .help li{margin:6px 0}
 .warn{border-left:5px solid var(--red);background:var(--panel);border-radius:0 12px 12px 0;padding:6px 18px}
 .refs li{margin:10px 0}
+.top{padding-bottom:0}.hint{color:var(--muted);margin:4px 0 0;max-width:70ch}
+.viewcol{display:flex;flex-direction:column;gap:10px;align-items:center}.viewcol>*{width:100%}
+.camview{display:flex;justify-content:center}.camview canvas{display:block;background:#000;border-radius:8px;touch-action:none;cursor:crosshair;max-width:100%}
+.ctl{justify-content:center}.segs{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;border-radius:0;min-width:7.5em}.seg button+button{border-left:1.5px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--red);color:var(--on)}
+.links{display:flex;flex-wrap:wrap;gap:10px;padding-top:0}
 .cam{max-width:1240px}
 .prev{margin:12px 0}.prev canvas{display:block;width:100%;background:#000;border-radius:8px;touch-action:none;cursor:crosshair}
-.camMsg{font-size:18px;font-weight:500;margin:10px 0}
+.camMsg{font-size:18px;font-weight:500;margin:0;text-align:center}.camMsg:empty{display:none}
 #vid{position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none}
 button.primary{background:var(--red);color:var(--on);border-color:var(--red);font-size:18px;padding:10px 22px}
 :focus-visible{outline:3px solid var(--red);outline-offset:2px}
@@ -84,18 +92,16 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </style>
 </head>
 <body>
-<header class="band">
- <div>
-  <h1>Cible sonore</h1>
-  <p id="hint">Mode trackpad : maintenez le clic (ou la touche Espace) pour allumer le laser, guidez-vous à l’oreille, relâchez pour tirer.</p>
- </div>
- <div class="btns"><a class="btn" id="helpLink" href="#aide">Aide</a><button class="primary" id="start">Activer le son</button></div>
+<header class="band top">
+ <h1>Cible sonore</h1>
+ <p id="hint" class="hint"></p>
 </header>
 
 <div id="vMain">
 <main class="band app">
- <div>
-  <div class="fig" id="fig">
+ <div class="viewcol">
+  <div id="camView" class="camview" hidden><canvas id="camCv" aria-label="Image de la caméra, avec la cible et les impacts"></canvas></div>
+  <div class="fig" id="fig" hidden>
    <svg id="target" viewBox="-100 -100 200 200" tabindex="0" role="img" aria-label="Cible : maintenez le clic pour allumer le laser, relâchez pour tirer">
     <defs><filter id="glow" x="-2" y="-2" width="5" height="5"><feGaussianBlur stdDeviation="1.6"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
     <rect x="-100" y="-100" width="200" height="200" fill="#d8372e"/>
@@ -117,10 +123,21 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
     <circle id="dot" r="2.3" fill="#ff2a14" filter="url(#glow)" style="display:none"/>
    </svg>
   </div>
+  <p id="camMsg" class="camMsg"></p>
   <p id="read">Laser éteint</p>
+  <div class="btns ctl">
+   <button id="calBtn" class="primary">Calibration</button>
+   <button id="calManual" hidden>Calibration manuelle (4 points)</button>
+   <button id="zIn" hidden>Zoom +</button><button id="zOut" hidden>Zoom −</button>
+   <button id="calCancel" hidden>Annuler</button>
+  </div>
+  <div class="segs">
+   <div class="seg" role="group" aria-label="Mode sonore"><button data-seg="mode" data-v="dist">Tonalité</button><button data-seg="mode" data-v="axes">Hauteur + rythme</button></div>
+   <div class="seg" role="group" aria-label="Annonce de la direction"><button data-seg="dir" data-v="clock">« 5 heures »</button><button data-seg="dir" data-v="short">« bas-droite »</button></div>
+  </div>
  </div>
 
- <section class="card" aria-label="Score">
+ <section class="card" aria-label="Partie en cours">
   <div class="last"><div class="num" id="lastNum">–</div><div><div id="lastTxt">Aucun tir pour l’instant</div><div class="keys" id="lastSub"></div></div></div>
   <div class="stats">
    <div><b id="sN">0</b><span>Tirs</span></div><div><b id="sT">0</b><span>Total</span></div>
@@ -132,33 +149,20 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   </div>
   <div class="hist"><table><thead><tr><th>Tir</th><th class="r">Points</th><th class="r">Écart</th><th>Direction</th></tr></thead><tbody id="hist"></tbody></table></div>
   <p class="empty" id="empty">Les tirs de la série s’afficheront ici.</p>
-  <p class="keys"><kbd>Espace</kbd> laser · <kbd>Entrée</kbd> tir immédiat · <kbd>R</kbd> récapitulatif · <kbd>L</kbd> répéter le dernier score · <kbd>N</kbd> nouvelle série · <kbd>U</kbd> annuler · <kbd>M</kbd> masquer la cible</p>
+  <p class="keys" id="keysHint"><kbd>Espace</kbd> laser · <kbd>Entrée</kbd> tir immédiat · <kbd>R</kbd> récapitulatif · <kbd>L</kbd> répéter le dernier score · <kbd>N</kbd> nouvelle série · <kbd>U</kbd> annuler · <kbd>M</kbd> masquer la cible</p>
  </section>
 </main>
+<nav class="band links">
+ <a class="btn" href="#reglages">Réglages avancés</a><a class="btn" href="#aide">Aide</a><button id="mouseBtn">Mode souris</button><button id="start">Activer le son</button>
+</nav>
+<p class="band note">Ne visez jamais une personne ou un animal : voir les <a href="#aide">consignes de sécurité laser</a>. Site réalisé par Claude (IA d’Anthropic) sous la supervision de J.M. Mirebeau.</p>
+<video id="vid" playsinline muted autoplay></video>
+</div>
 
-<section class="band" style="padding-top:0">
- <div class="card cam">
-  <h2>Source du point</h2>
-  <label>Le point vient de<select data-k="source"><option value="mouse">la souris / le trackpad</option><option value="camera">la caméra (pointeur laser réel)</option></select></label>
-  <div id="camBox" hidden>
-   <div class="btns" style="margin-top:14px"><button id="camStart">Démarrer la caméra</button><select id="camSel" aria-label="Choix de la caméra" style="width:auto;flex:1 1 220px"></select><label class="chk" id="torchL" hidden><input type="checkbox" id="torch"> Lampe</label></div>
-   <div class="prev"><canvas id="camCv" aria-label="Image de la caméra"></canvas></div>
-   <div class="btns"><button id="autoCal" class="primary">Calibration auto</button><button id="calib">Calibrer à la main</button><button id="zIn">Zoom +</button><button id="zOut">Zoom −</button><button id="bgReset">Réinitialiser le fond</button></div>
-   <div class="btns" style="margin-top:8px"><button id="recBtn">Enregistrer (débogage)</button><label class="btn" style="cursor:pointer">Ouvrir une vidéo…<input type="file" id="vidFile" accept="video/*" hidden></label></div>
-   <div class="btns" id="recOut" style="margin-top:8px"></div>
-   <p id="camMsg" class="camMsg">Démarrez la caméra, puis calibrez avec la cible éclairée.</p>
-   <div class="settings" style="margin-top:8px">
-    <label>Seuil de détection (plus bas = plus sensible) <output data-o="camThr"></output><input type="range" data-k="camThr" min="15" max="250" step="5"></label>
-    <label>Tolérance aux trous de détection <output data-o="camHold"></output><input type="range" data-k="camHold" min="40" max="400" step="20"></label>
-   </div>
-   <p id="camInfo" class="keys"></p>
-  </div>
-  <video id="vid" playsinline muted autoplay></video>
- </div>
-</section>
-
-<section class="band" style="padding-top:0">
- <h2>Réglages</h2>
+<div id="vSettings" hidden>
+<section class="band">
+ <p><a class="btn" href="#">← Retour à la cible</a></p>
+ <h2 class="big">Réglages avancés</h2>
  <div class="settings">
   <fieldset><legend>Guidage sonore</legend>
    <label>Mode<select data-k="mode"><option value="axes">Axes : hauteur du son + rythme des bips</option><option value="dist">Distance : une tonalité, plus aiguë près du centre</option></select></label>
@@ -171,11 +175,12 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
    <label>Volume <output data-o="vol"></output><input type="range" data-k="vol" min="0" max="1" step="0.05"></label>
   </fieldset>
   <fieldset><legend>Tir</legend>
-   <label>Laser allumé<select data-k="laser"><option value="hold">En maintenant le clic ou Espace</option><option value="hover">Toujours, dès que la souris survole la cible</option></select></label>
-   <label>Déclenchement<select data-k="trigger"><option value="off">Extinction du laser (relâcher)</option><option value="flick">Secousse verticale rapide</option></select></label>
+   <label>Déclenchement<select data-k="trigger"><option value="off">Extinction du laser</option><option value="flick">Secousse, puis laser éteint ou hors cible</option></select></label>
+   <label>Durée « laser éteint » pour valider un tir <output data-o="conf"></output><input type="range" data-k="conf" min="0.3" max="2" step="0.1"></label>
    <label>Sens de la secousse<select data-k="flickDir"><option value="up">Vers le haut seulement</option><option value="any">Haut ou bas</option></select></label>
+   <label>Amplitude de la secousse <output data-o="flick"></output><input type="range" data-k="flick" min="1" max="8" step="0.5"></label>
    <label>Fenêtre « meilleur point » avant le tir <output data-o="win"></output><input type="range" data-k="win" min="0" max="1.5" step="0.1"></label>
-   <label>Amplitude de la secousse <output data-o="flick"></output><input type="range" data-k="flick" min="1" max="10" step="0.5"></label>
+   <label>Mode souris : laser allumé<select data-k="laser"><option value="hold">En maintenant le clic ou Espace</option><option value="hover">Toujours, dès que la souris survole la cible</option></select></label>
   </fieldset>
   <fieldset><legend>Voix et simulation</legend>
    <label>Direction annoncée<select data-k="dir"><option value="clock">Horloge (« 4, à 2 heures »)</option><option value="words">Mots (« 4, en haut à droite »)</option><option value="short">Court (« 4, haut-droite »)</option><option value="none">Aucune</option></select></label>
@@ -184,10 +189,20 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
    <label>Tremblement simulé de la main <output data-o="tremor"></output><input type="range" data-k="tremor" min="0" max="2" step="0.1"></label>
    <label>Taille réelle de la cible (cm de côté)<input type="number" data-k="size" min="5" max="100" step="0.5"></label>
   </fieldset>
+  <fieldset><legend>Caméra</legend>
+   <div class="btns"><button id="camStart">Redémarrer la caméra</button><label class="chk" id="torchL" hidden><input type="checkbox" id="torch"> Lampe</label></div>
+   <label>Caméra utilisée<select id="camSel" aria-label="Choix de la caméra"></select></label>
+   <label>Seuil de détection (plus bas = plus sensible) <output data-o="camThr"></output><input type="range" data-k="camThr" min="20" max="250" step="5"></label>
+   <label>Tolérance aux trous de détection <output data-o="camHold"></output><input type="range" data-k="camHold" min="40" max="400" step="20"></label>
+   <div class="btns" style="margin-top:12px"><button id="bgReset">Réinitialiser le fond</button></div>
+   <div class="btns" style="margin-top:8px"><button id="recBtn">Enregistrer (débogage)</button><label class="btn" style="cursor:pointer">Ouvrir une vidéo…<input type="file" id="vidFile" accept="video/*" hidden></label></div>
+   <div class="btns" id="recOut" style="margin-top:8px"></div>
+   <p id="camInfo" class="keys"></p>
+  </fieldset>
  </div>
  <p class="note">Sur iPhone, désactivez le mode silencieux : sinon les bips sont muets (la voix, elle, passe). Les réglages et la série en cours sont gardés dans ce navigateur.</p>
  <p><button id="bReset">Revenir aux réglages par défaut</button></p>
- <p class="note">Ne visez jamais une personne ou un animal : voir les <a href="#aide">consignes de sécurité laser</a>. Site réalisé par Claude (IA d’Anthropic) sous la supervision de J.M. Mirebeau.</p>
+ <p><a class="btn" href="#">← Retour à la cible</a></p>
 </section>
 </div>
 
@@ -219,23 +234,21 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
  <h3>Mode caméra (pointeur laser réel)</h3>
  <ol>
   <li>Le site est conçu pour les cibles cartonnées de 15 cm à 6 anneaux (disque crème sur fond rouge). D’autres modèles pourront être ajoutés.</li>
-  <li>Dans « Source du point », choisissez la caméra. La page doit être ouverte depuis son adresse web en HTTPS (la caméra est bloquée dans l’aperçu claude.ai).</li>
+  <li>À l’ouverture, le site demande l’accès à la caméra. Si vous refusez (ou si la caméra est indisponible), il passe en mode souris ; le bouton <b>Calibration</b> redemande l’accès. La page doit être ouverte depuis son adresse web en HTTPS.</li>
   <li>Fixez le téléphone sur un pied, face à la cible ou à côté du tireur. Avec un iPhone Pro, le téléobjectif est choisi automatiquement ; sinon le téléphone peut être placé plus près, même en biais.</li>
-  <li>Éclairez la cible. Touchez-la sur l’image pour la centrer, agrandissez avec <b>Zoom +</b> jusqu’à ce qu’elle remplisse environ la moitié de l’image (entière, avec un peu de mur autour), puis touchez <b>Calibration auto</b> : le site reconnaît le disque crème, la croix et le bord de la cible.</li>
+  <li>Éclairez la cible et touchez <b>Calibration</b> : l’image entière de la caméra s’affiche. Touchez la cible sur l’image. Trois bips plus tard (le temps que le téléphone ne bouge plus), le site reconnaît le disque crème, la croix et le bord de la cible, et annonce « Calibration réussie ».</li>
+  <li>L’image est ensuite redressée et cadrée sur la cible, comme vue de face : cercles verts, impacts numérotés, et rond bleu autour du point laser détecté.</li>
   <li>Si l’image est sombre et que le navigateur permet de piloter la lampe du téléphone, elle s’allume le temps de la calibration puis s’éteint. Elle n’éclaire utilement qu’à 2 ou 3 m : à 10 m, allumez plutôt la lumière de la pièce pour calibrer.</li>
-  <li>Si la calibration automatique échoue, touchez <b>Calibrer à la main</b> : touchez le centre de la cible pour l’agrandir, puis les 4 points où la croix coupe le cercle extérieur : en haut, à droite, en bas, à gauche.</li>
-  <li>Dans les deux cas, une correction de perspective (homographie) permet de placer le téléphone de biais. Les cercles verts doivent se superposer aux anneaux.</li>
-  <li>Éteignez la lumière si vous le souhaitez : la calibration est gardée tant que le téléphone ne bouge pas. Un rond bleu entoure le point laser détecté.</li>
-  <li>« Calibration auto » attend 3 secondes (bips) avant de mesurer, pour que le téléphone ne bouge plus après l’appui. Une vérification automatique a lieu 5 s plus tard, puis toutes les minutes quand le laser est éteint et la pièce éclairée : elle affine la calibration si elle est proche, et prévient si la cible semble avoir bougé.</li>
-  <li>Un point n’est accepté que s’il est très lumineux, compact, et vu sur 3 images de suite au même endroit : les reflets, la texture du mur et les petits mouvements du téléphone sont ignorés.</li>
-  <li>Pour le débogage : « Enregistrer » produit la vidéo de la caméra et un journal des détections à télécharger ; « Ouvrir une vidéo… » rejoue une vidéo comme si c’était la caméra.</li>
-  <li>Si le point n’est pas détecté, baissez le seuil ; s’il y a de fausses détections, montez-le. « Réinitialiser le fond » aide après un changement d’éclairage.</li>
+  <li>Si la cible n’est pas trouvée, touchez <b>Calibration manuelle</b> : touchez le centre de la cible pour l’agrandir, puis les 4 points où la croix coupe le cercle extérieur : en haut, à droite, en bas, à gauche.</li>
+  <li>Éteignez la lumière si vous le souhaitez : la calibration est gardée tant que le téléphone ne bouge pas. Une vérification automatique a lieu 5 s après la calibration, puis toutes les minutes quand le laser est éteint et la pièce éclairée : elle affine la calibration si elle est proche, et prévient si la cible semble avoir bougé.</li>
+  <li>Un point n’est accepté que s’il est très lumineux, rouge, compact, vu sur 3 images de suite au même endroit, et d’abord repéré sur la cible : les reflets autour, la texture du mur et les petits mouvements du téléphone sont ignorés.</li>
+  <li>Dans les <a href="#reglages">réglages avancés</a> : choix de la caméra, lampe, seuil de détection (le baisser si le point n’est pas vu, le monter en cas de fausses détections), « Réinitialiser le fond » après un changement d’éclairage, et pour le débogage « Enregistrer » (vidéo + journal des détections) et « Ouvrir une vidéo… » (rejoue une vidéo comme si c’était la caméra).</li>
  </ol>
 
  <h3>Les sons</h3>
  <ul>
-  <li><b>Mode Distance</b> (par défaut) : une seule tonalité, de plus en plus aiguë à mesure qu’on approche du centre. C’est le principe des viseurs acoustiques utilisés en compétition.</li>
-  <li><b>Mode Axes</b> : la hauteur des bips indique le haut et le bas (aigu = haut) ; leur rythme indique la gauche et la droite. L’option « Inverser » échange les deux. Deux curseurs règlent l’intervalle des bips lents et rapides.</li>
+  <li><b>Tonalité</b> (mode Distance, par défaut) : une seule tonalité, de plus en plus aiguë à mesure qu’on approche du centre. C’est le principe des viseurs acoustiques utilisés en compétition.</li>
+  <li><b>Hauteur + rythme</b> (mode Axes) : la hauteur des bips indique le haut et le bas (aigu = haut) ; leur rythme indique la gauche et la droite. L’option « Inverser » échange les deux. Deux curseurs règlent l’intervalle des bips lents et rapides.</li>
   <li><b>Stéréo</b> : avec des écouteurs, le son se déplace à gauche ou à droite avec le point.</li>
   <li><b>Centre</b> : dans l’anneau 5, une nappe douce s’ajoute ; dans l’anneau 6, un accord clair remplace les autres sons.</li>
   <li><b>Hors cible</b> : un tic grave, lent, et toutes les 3 s une annonce de la position du point (« Hors cible, en haut »), selon le format de direction choisi. Laser éteint : silence.</li>
@@ -243,10 +256,10 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 
  <h3>Le tir</h3>
  <ul>
-  <li><b>Extinction du laser</b> : relâcher le bouton déclenche le tir.</li>
-  <li><b>Secousse</b> : un mouvement rapide du point vers le haut (ou dans les deux sens, au choix) déclenche le tir.</li>
-  <li>Dans les deux cas, le tir retient la meilleure position du point pendant la fenêtre réglable précédant le déclenchement (0,5 s par défaut). La touche Entrée tire immédiatement.</li>
-  <li>La voix donne le score et la direction de l’écart, en heures (« 4, à 2 heures ») ou en mots. Le récapitulatif indique aussi le point moyen des impacts, utile pour corriger un défaut de visée régulier.</li>
+  <li><b>Extinction du laser</b> (par défaut) : éteignez le laser pour tirer. Le tir est validé quand le laser est resté éteint 1 seconde (durée réglable) : un trou de détection bref n’est donc pas pris pour un tir.</li>
+  <li><b>Secousse</b> : donnez un petit coup rapide vers le haut (3 cm sur la cible par défaut), puis éteignez le laser ou laissez-le hors de la cible pendant 1 seconde.</li>
+  <li>Il faut avoir visé la cible au moins 0,3 s. Le tir retient la meilleure position du point pendant la fenêtre réglable précédant la fin de la visée (0,5 s par défaut). La touche Entrée tire immédiatement (mode souris).</li>
+  <li>La voix donne le score et la direction de l’écart, en heures (« 4, à 2 heures ») ou en mots (« 4, haut-droite ») : le choix se fait sur la page d’accueil. Le récapitulatif indique aussi le point moyen des impacts, utile pour corriger un défaut de visée régulier.</li>
  </ul>
 
  <h3>Raccourcis clavier</h3>
@@ -273,9 +286,10 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 const R=[90.1,73.8,58.2,42.3,26.4,9.9]; // rayons des anneaux 1..6 (demi-côté de la cible = 100)
 const $=s=>document.querySelector(s);
 const svg=$('#target'),fig=$('#fig'),dot=$('#dot');
-const DEF={mode:'dist',tempo:'mono',slow:0.3,fast:0.08,invert:false,stereo:true,center:'56',vol:0.7,laser:'hold',trigger:'off',win:0.5,flick:4,flickDir:'up',tremor:0.3,dir:'clock',rate:1.1,size:15,source:'mouse',camThr:60,camHold:200,outVoice:true};
+const DEF={mode:'dist',tempo:'mono',slow:0.3,fast:0.08,invert:false,stereo:true,center:'56',vol:0.7,laser:'hold',trigger:'off',win:0.5,flick:3,flickDir:'up',tremor:0.3,dir:'clock',rate:1.1,size:15,source:'mouse',camThr:80,camHold:200,outVoice:true,conf:1,v:2};
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 let S={...DEF,...load('cibleSonore.settings',{})};
+if(S.v!==2){Object.assign(S,{camThr:DEF.camThr,camHold:DEF.camHold,flick:DEF.flick,v:2})} // réglages validés sur vidéos réelles
 let shots=load('cibleSonore.shots',[]);
 let archive=load('cibleSonore.archive',[]);
 const save=()=>{try{localStorage.setItem('cibleSonore.settings',JSON.stringify(S));localStorage.setItem('cibleSonore.shots',JSON.stringify(shots));localStorage.setItem('cibleSonore.archive',JSON.stringify(archive.slice(-50)))}catch(e){}};
@@ -366,7 +380,7 @@ function direction(x,y,mode){const a=angle(x,y);if(mode==='short')return SHORT[M
  return mode==='words'?WORDS[Math.round(a/45)%8]:''}
 function phrase(s){if(s.score===6)return '6, centre !';const dir=direction(s.x,s.y,S.dir),head=s.score?String(s.score):'Hors cible';return dir?`${head}, ${dir}`:head}
 
-const samples=[];let wasOn=false,onSince=0,lastOnT=0,refract=0;
+const samples=[];let lastOnT=0,lastAny=0,ep=null;
 function fire(end){
  const W=S.win*1000;let c=samples.filter(s=>s.on&&s.t<=end&&s.t>=end-W);
  if(!c.length)c=samples.filter(s=>s.on&&s.t<=end).slice(-1);
@@ -375,17 +389,16 @@ function fire(end){
  record(best.x,best.y);return true;
 }
 function manualFire(){if(!fire(performance.now())&&ptr.known)record(ptr.x+tr.x,ptr.y+tr.y)}
-function record(x,y){
+function record(x,y){ep=null;
  const s={x,y,score:scoreOf(Math.hypot(x,y)),t:Date.now()};shots.push(s);save();render();
  shotSound();pauseUntil=Infinity;
  setTimeout(()=>speak(phrase(s),()=>{pauseUntil=performance.now()+250}),150);
 }
-function checkFlick(now){
- const w=samples.filter(s=>s.on&&s.t>=now-150);if(w.length<3)return;
- const ys=w.map(s=>s.y),amp=S.flick*200/S.size;
- if(S.flickDir==='up'?w[0].y-Math.min(...ys)<amp:Math.max(...ys)-Math.min(...ys)<amp)return; // y croît vers le bas
- if(fire(w[0].t))refract=now+1500;
-}
+// secousse : le point est monté (ou a bougé) d'au moins l'amplitude réglée juste avant de disparaître ou de sortir
+function flickOK(){const amp=S.flick*200/S.size;
+ const before=samples.filter(s=>s.on&&s.t>=lastOnT-500&&s.t<=lastOnT-150).map(s=>s.y).sort((a,b)=>a-b),after=samples.filter(s=>s.on&&s.t>=lastOnT-150);
+ if(!before.length||!after.length)return false;const y0=before[before.length>>1];
+ return S.flickDir==='up'?y0-Math.min(...after.map(s=>s.y))>=amp:Math.max(...after.map(s=>Math.abs(s.y-y0)))>=amp}
 
 /* ---------- Caméra : détection du point laser + homographie ---------- */
 const vid=$('#vid'),cv=$('#camCv'),g2=cv.getContext('2d');
@@ -419,7 +432,7 @@ const TPTS=[[0,-R[0]],[R[0],0],[0,R[0]],[-R[0],0]],STEPS=['en HAUT','à DROITE',
 function quadOK(p){for(let i=0;i<4;i++){const a=p[i],b=p[(i+1)%4],c=p[(i+2)%4];if(!((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])>0))return false}return true}
 function clearCalib(){cam.H=cam.Hi=cam.roi=null;cam.pts=[];cam.bg=null;try{localStorage.removeItem(calibKey)}catch(e){}}
 function setCalib(pts){
- cam.H=cam.Hi=cam.roi=null;cam.bg=null;
+ cam.H=cam.Hi=cam.roi=null;cam.bg=null;cam.acq=null;cam.lut=null;
  if(!pts||pts.length!==4||!quadOK(pts))return false;
  const H=homog(pts,TPTS),Hi=homog(TPTS,pts);if(!H||!Hi)return false;
  const W=vid.videoWidth,Hh=vid.videoHeight;
@@ -446,10 +459,10 @@ function hull(P){P.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0
  for(const p of P){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
  for(let i=P.length-1;i>=0;i--){const p=P[i];while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
  return lo.slice(0,-1).concat(up.slice(0,-1))}
-function autoCalib(dry){
+function autoCalib(dry,srcIn){
  const fail=t=>{if(!dry)camMsg(t);return false};
- if(!cam.stream||!cam.src)return fail('Démarrez la caméra d’abord.');
- const s=cam.src,sc=Math.min(1,640/Math.max(s.sw,s.sh)),w=Math.max(8,Math.round(s.sw*sc)),h=Math.max(8,Math.round(s.sh*sc)),n=w*h;
+ if(!cam.stream||!(srcIn||cam.src))return fail('Démarrez la caméra d’abord.');
+ const s=srcIn||cam.src,sc=Math.min(1,640/Math.max(s.sw,s.sh)),w=Math.max(8,Math.round(s.sw*sc)),h=Math.max(8,Math.round(s.sh*sc)),n=w*h;
  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
  x.drawImage(vid,s.sx,s.sy,s.sw,s.sh,0,0,w,h);const d=x.getImageData(0,0,w,h).data;
  const m=new Float32Array(n),rd=new Float32Array(n); // m : « crème » (min(V,B)), rd : « rouge » (R − max(V,B))
@@ -521,21 +534,34 @@ const saveCalib=()=>{try{localStorage.setItem(calibKey,JSON.stringify({pts:cam.p
    2) être presque saturé en rouge, 3) être compact (la moitié au moins des pixels forts autour du pic).
    Acquisition : 3 images d'affilée au même endroit. Ensuite, le suivi accepte un point plus faible
    près de la dernière position (le point ressort moins sur le rouge de la cible). */
-function detect(cur,bg,red,pw,ph,st,thr){
- const n=pw*ph;let maxD=0,mi=0,sum=0;
- for(let i=0;i<n;i++){const v=cur[i]-bg[i];sum+=v>0?v:-v;if(v>maxD){maxD=v;mi=i}}
- const mean=sum/n,mx=mi%pw,my=(mi/pw)|0,half=maxD*.5,r=12;let tot=0,near=0;
- for(let i=0;i<n;i++)if(cur[i]-bg[i]>half){tot++;const x=i%pw,y=(i/pw)|0;if(x-mx<=r&&mx-x<=r&&y-my<=r&&my-y<=r)near++}
- let rp=0;for(let y=Math.max(0,my-1);y<=Math.min(ph-1,my+1);y++)for(let x=Math.max(0,mx-1);x<=Math.min(pw-1,mx+1);x++)if(red[y*pw+x]>rp)rp=red[y*pw+x];
- const conc=tot?near/tot:0,dist=Math.hypot(mx-st.px,my-st.py);
- const strong=maxD>=Math.max(thr,12*mean)&&rp>=225&&conc>=.5;
- const weak=st.trk&&dist<=40&&maxD>=Math.max(.5*thr,8*mean)&&rp>=210&&conc>=.3;
- const cand=strong||weak;
+/* Détecteur du point laser (fonction pure, validée hors ligne sur des enregistrements réels).
+   Candidat : nettement au-dessus du fond (seuil, et 12× le bruit moyen), presque saturé en rouge, compact
+   (dans une fenêtre locale). Accroche : 3 images d'affilée au même endroit, et seulement sur la cible
+   (masque acq) — les reflets autour (pince métallique…) sont ignorés. Suivi : recherche d'abord près de la
+   dernière position, en acceptant un point plus faible (sur le rouge), mais au moins 1/3 de l'intensité récente. */
+function detect(cur,bg,red,pw,ph,st,thr,acq){
+ const n=pw*ph,R2=60,r=12;let sum=0,gm=-1,gi=-1;
+ for(let i=0;i<n;i++){const v=cur[i]-bg[i];sum+=v>0?v:-v;if(v>gm&&(!acq||acq[i])){gm=v;gi=i}}
+ const mean=sum/n;
+ const evalAt=(mi,maxD)=>{const mx=mi%pw,my=(mi/pw)|0,half=maxD*.5;let tot=0,near=0,rp=0;
+  for(let y=Math.max(0,my-R2);y<=Math.min(ph-1,my+R2);y++)for(let x=Math.max(0,mx-R2);x<=Math.min(pw-1,mx+R2);x++){const i=y*pw+x;
+   if(cur[i]-bg[i]>half){tot++;if(x-mx<=r&&mx-x<=r&&y-my<=r&&my-y<=r)near++}}
+  for(let y=Math.max(0,my-1);y<=Math.min(ph-1,my+1);y++)for(let x=Math.max(0,mx-1);x<=Math.min(pw-1,mx+1);x++)if(red[y*pw+x]>rp)rp=red[y*pw+x];
+  return{mx,my,maxD,conc:tot?near/tot:0,rp}};
+ const strong=c=>c.maxD>=Math.max(thr,12*mean)&&c.rp>=225&&c.conc>=.5;
+ const weak=c=>c.maxD>=Math.max(.5*thr,8*mean,.33*(st.lvl||0))&&c.rp>=225&&c.conc>=.4; // au moins 1/3 de l'intensité récente : écarte les résidus du fond
+ let c=null,cand=false;
+ if(st.trk){let m=-1,mi=-1;const x0=Math.max(0,st.px-R2),x1=Math.min(pw-1,st.px+R2),y0=Math.max(0,st.py-R2),y1=Math.min(ph-1,st.py+R2);
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*pw+x,v=cur[i]-bg[i];if(v>m){m=v;mi=i}}
+  if(mi>=0){c=evalAt(mi,m);cand=strong(c)||weak(c)}}
+ if(!cand&&gi>=0){c=evalAt(gi,gm);cand=strong(c)}
+ if(!c)c={mx:0,my:0,maxD:0,conc:0,rp:0};
+ const dist=Math.hypot(c.mx-st.px,c.my-st.py);
  st.run=cand?(st.run>0&&dist<=40?st.run+1:1):0;
- if(cand){st.px=mx;st.py=my}
+ if(cand){st.px=c.mx;st.py=c.my}
  const det=cand&&(st.trk||st.run>=3);
- if(det){st.trk=true;st.miss=0}else if(++st.miss>8)st.trk=false;
- return{det,mx,my,maxD,mean,conc,rp};
+ if(det){st.trk=true;st.miss=0;st.lvl=st.lvl?.8*st.lvl+.2*c.maxD:c.maxD}else if(++st.miss>8){st.trk=false;st.lvl=0}
+ return{det,mx:c.mx,my:c.my,maxD:c.maxD,mean,conc:c.conc,rp:c.rp};
 }
 /*FIN-DETECT*/
 const dst={trk:false,miss:99,run:0,px:-999,py:-999};
@@ -543,13 +569,16 @@ function process(now){
  if(!cam.stream||vid.readyState<2||!vid.videoWidth)return;
  const W=vid.videoWidth,Hh=vid.videoHeight,roi=cam.roi||{x:0,y:0,w:W,h:Hh};
  const sc=Math.min(1,720/Math.max(roi.w,roi.h)),pw=Math.max(1,Math.round(roi.w*sc)),ph=Math.max(1,Math.round(roi.h*sc));
- if(pc.width!==pw||pc.height!==ph){pc.width=pw;pc.height=ph;cam.bg=null}
+ if(pc.width!==pw||pc.height!==ph){pc.width=pw;pc.height=ph;cam.bg=null;cam.acq=null;cam.lut=null}
+ cam.sc=sc;cam.pw=pw;cam.ph=ph;cam.proi=roi;
  pctx.drawImage(vid,roi.x,roi.y,roi.w,roi.h,0,0,pw,ph);
  const d=pctx.getImageData(0,0,pw,ph).data,n=pw*ph;
  if(!cam.cur||cam.cur.length!==n){cam.cur=new Float32Array(n);cam.red=new Uint8Array(n);cam.bg=null}
  const cur=cam.cur,red=cam.red;for(let i=0,j=0;i<n;i++,j+=4){cur[i]=d[j]+.5*(d[j+1]+d[j+2]);red[i]=d[j]} // rouge + luminosité
  if(!cam.bg){cam.bg=Float32Array.from(cur);cam.det=false;dst.trk=false;dst.run=0;return}
- const bg=cam.bg,o=detect(cur,bg,red,pw,ph,dst,S.camThr),{det,mx,my}=o,r=6;
+ cam.lastD=d;
+ if(cam.H&&!cam.acq){const A2=new Uint8Array(n);for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){const[u,v]=hApply(cam.H,roi.x+(x+.5)/sc,roi.y+(y+.5)/sc);A2[y*pw+x]=Math.abs(u)<=100&&Math.abs(v)<=100?1:0}cam.acq=A2}
+ const bg=cam.bg,o=detect(cur,bg,red,pw,ph,dst,S.camThr,cam.H?cam.acq:null),{det,mx,my}=o,r=6;
  cam.maxD=o.maxD;cam.dbg=o;
  if(det){ // barycentre des pixels nettement au-dessus du fond, autour du maximum
   let sw=0,sx=0,sy=0;
@@ -565,9 +594,10 @@ function process(now){
 }
 
 function drawPrev(){
- const Wc=cv.clientWidth;if(!Wc||!vid.videoWidth)return;
- const VW=vid.videoWidth,VH=vid.videoHeight,dpr=devicePixelRatio||1,Hc=Math.round(Wc*VH/VW);
- if(cv.width!==Math.round(Wc*dpr)||cv.height!==Math.round(Hc*dpr)){cv.width=Math.round(Wc*dpr);cv.height=Math.round(Hc*dpr);cv.style.height=Hc+'px'}
+ if(!vid.videoWidth)return;
+ const VW=vid.videoWidth,VH=vid.videoHeight,dpr=devicePixelRatio||1,box=$('#camView').clientWidth||320;
+ const Wc=Math.round(Math.min(box,innerHeight*.62*VW/VH)),Hc=Math.round(Wc*VH/VW);
+ if(cv.width!==Math.round(Wc*dpr)||cv.height!==Math.round(Hc*dpr)){cv.width=Math.round(Wc*dpr);cv.height=Math.round(Hc*dpr);cv.style.width=Wc+'px';cv.style.height=Hc+'px'}
  const v=cam.view,sw=VW/v.z,sh=VH/v.z,sx=clamp(v.cx-sw/2,0,VW-sw),sy=clamp(v.cy-sh/2,0,VH-sh);cam.src={sx,sy,sw,sh};
  g2.drawImage(vid,sx,sy,sw,sh,0,0,cv.width,cv.height);
  const k=cv.width/sw,P=(u,w)=>[(u-sx)*k,(w-sy)*k];
@@ -575,14 +605,38 @@ function drawPrev(){
   for(const rr of R){g2.beginPath();for(let a=0;a<=72;a++){const t=a/72*2*Math.PI,[u,w]=hApply(cam.Hi,rr*Math.cos(t),rr*Math.sin(t)),[X,Y]=P(u,w);a?g2.lineTo(X,Y):g2.moveTo(X,Y)}g2.stroke()}}
  if(cam.roi){const[X,Y]=P(cam.roi.x,cam.roi.y);g2.strokeStyle='rgba(255,255,255,.4)';g2.setLineDash([6*dpr,6*dpr]);g2.strokeRect(X,Y,cam.roi.w*k,cam.roi.h*k);g2.setLineDash([])}
  g2.fillStyle='#00ff8c';for(const p of (cam.step>0?cam.tmp:cam.pts)){const[X,Y]=P(p[0],p[1]);g2.beginPath();g2.arc(X,Y,4*dpr,0,7);g2.fill()}
+ if(cam.Hi){g2.font=`600 ${Math.round(11*dpr)}px Barlow, sans-serif`;g2.textAlign='center';g2.textBaseline='middle';
+  shots.forEach((sh,i)=>{const[u,w]=hApply(cam.Hi,sh.x,sh.y),[X,Y]=P(u,w);g2.beginPath();g2.arc(X,Y,8*dpr,0,7);g2.fillStyle=i===shots.length-1?'#ff2a14':'#1b1110';g2.fill();g2.lineWidth=dpr;g2.strokeStyle='#fff';g2.stroke();g2.fillStyle='#fff';g2.fillText(i+1,X,Y)})}
  if(cam.det){const[X,Y]=P(cam.vx,cam.vy);g2.strokeStyle='#00e5ff';g2.lineWidth=2.5*dpr;g2.beginPath();g2.arc(X,Y,12*dpr,0,7);g2.stroke()}
+}
+/* Vue redressée : l'image est « remise de face » par l'homographie (table de correspondance précalculée,
+   puis simple copie de pixels à chaque image : quelques millisecondes). Cercles, impacts et point laser
+   sont dessinés directement dans le repère de la cible. */
+const RV=112,OUT=360,rc=document.createElement('canvas');rc.width=rc.height=OUT;const rctx=rc.getContext('2d'),outImg=rctx.createImageData(OUT,OUT);
+function drawRect(on){
+ if(!cam.lastD||!cam.Hi)return;
+ const roi=cam.proi,sc=cam.sc,pw=cam.pw,ph=cam.ph;
+ if(!cam.lut){const L=new Int32Array(OUT*OUT);for(let oy=0;oy<OUT;oy++)for(let ox=0;ox<OUT;ox++){const u=(ox+.5)/OUT*2*RV-RV,v=(oy+.5)/OUT*2*RV-RV,[vx,vy]=hApply(cam.Hi,u,v),px=Math.floor((vx-roi.x)*sc),py=Math.floor((vy-roi.y)*sc);L[oy*OUT+ox]=px>=0&&py>=0&&px<pw&&py<ph?py*pw+px:-1}cam.lut=L}
+ const L=cam.lut,o32=new Uint32Array(outImg.data.buffer),s32=new Uint32Array(cam.lastD.buffer);
+ for(let k=0;k<L.length;k++){const j=L[k];o32[k]=j>=0?s32[j]:0xff202020}
+ rctx.putImageData(outImg,0,0);
+ const dpr=devicePixelRatio||1,box=$('#camView').clientWidth||320,Wc=Math.round(Math.min(box,innerHeight*.62,560));
+ if(cv.width!==Math.round(Wc*dpr)||cv.height!==Math.round(Wc*dpr)){cv.width=cv.height=Math.round(Wc*dpr);cv.style.width=cv.style.height=Wc+'px'}
+ g2.imageSmoothingEnabled=true;g2.drawImage(rc,0,0,cv.width,cv.height);
+ const k=cv.width/(2*RV),P=(u,v)=>[(u+RV)*k,(v+RV)*k],[cx0,cy0]=P(0,0);
+ g2.strokeStyle='rgba(0,255,140,.85)';g2.lineWidth=1.3*dpr;for(const rr of R){g2.beginPath();g2.arc(cx0,cy0,rr*k,0,7);g2.stroke()}
+ g2.font=`600 ${Math.round(3.6*k)}px Barlow, sans-serif`;g2.textAlign='center';g2.textBaseline='middle';
+ shots.forEach((sh,i)=>{const[X,Y]=P(sh.x,sh.y);g2.beginPath();g2.arc(X,Y,3.6*k,0,7);g2.fillStyle=i===shots.length-1?'#ff2a14':'#1b1110';g2.fill();g2.lineWidth=.8*dpr;g2.strokeStyle='#fff';g2.stroke();g2.fillStyle='#fff';g2.fillText(i+1,X,Y)});
+ if(on){const[X,Y]=P(cam.x,cam.y);g2.strokeStyle='#00e5ff';g2.lineWidth=2.5*dpr;g2.beginPath();g2.arc(X,Y,6*k,0,7);g2.stroke()}
 }
 function camMsg(t){$('#camMsg').textContent=t}
 function camMsgUpd(){
- if(!cam.stream)return camMsg('Démarrez la caméra, puis calibrez avec la cible éclairée.');
- if(cam.step===0)return camMsg('Touchez le centre de la cible pour l’agrandir (ou utilisez Zoom + / −).');
- if(cam.step>0)return camMsg(`Touchez le point où la croix coupe le cercle extérieur, ${STEPS[cam.step-1]} (point ${cam.step} sur 4).`);
- camMsg(cam.H?'Calibration faite : les cercles verts doivent coïncider avec les anneaux. Allumez le laser : un rond bleu suit le point détecté.':'Caméra prête. Éclairez la cible, touchez-la sur l’image pour la centrer, agrandissez avec Zoom + jusqu’à ce qu’elle remplisse environ la moitié de l’image, puis touchez « Calibration auto ».');
+ if(S.source!=='camera')return camMsg('');
+ if(!cam.stream)return camMsg('Caméra non disponible : touchez « Calibration » pour réessayer, ou utilisez le mode souris.');
+ if(cam.cal&&cam.step===0)return camMsg('Calibration manuelle : touchez le centre de la cible pour l’agrandir.');
+ if(cam.cal&&cam.step>0)return camMsg(`Touchez le point où la croix coupe le cercle extérieur, ${STEPS[cam.step-1]} (point ${cam.step} sur 4).`);
+ if(cam.cal)return camMsg('Pièce éclairée, touchez la cible sur l’image. La calibration démarre 3 secondes plus tard.');
+ camMsg(cam.H?'':'Touchez « Calibration » pour repérer la cible.');
 }
 function updInfo(){
  let t=`${vid.videoWidth}×${vid.videoHeight} px · signal ${Math.round(cam.maxD)} (seuil ${S.camThr})`;
@@ -591,11 +645,11 @@ function updInfo(){
 }
 function camStop(){if(rec.on)stopRec();cam.gen++;if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;cam.det=false}
 async function camStart(devId,auto){
- if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return camMsg('Caméra indisponible : la page doit être ouverte en HTTPS (ou sur localhost), hors de claude.ai.');
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg('Caméra indisponible : la page doit être ouverte en HTTPS (ou sur localhost), hors de claude.ai.');return false}
  camStop();camMsg('Ouverture de la caméra…');
  const c={audio:false,video:{width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:30}}};
  if(devId)c.video.deviceId={exact:devId};else c.video.facingMode={ideal:'environment'};
- try{cam.stream=await navigator.mediaDevices.getUserMedia(c)}catch(e){return camMsg('Accès à la caméra refusé ou impossible ('+e.name+').')}
+ try{cam.stream=await navigator.mediaDevices.getUserMedia(c)}catch(e){cam.stream=null;camMsg('Accès à la caméra refusé ou impossible ('+e.name+').');return false}
  cam.track=cam.stream.getVideoTracks()[0];vid.removeAttribute('src');vid.loop=false;vid.srcObject=cam.stream;
  await vid.play().catch(()=>{});
  if(!vid.videoWidth)await new Promise(r=>vid.addEventListener('loadedmetadata',r,{once:true}));
@@ -603,17 +657,17 @@ async function camStart(devId,auto){
  const curId=(cam.track.getSettings&&cam.track.getSettings().deviceId)||'';
  if(!devId&&!auto){const tele=devs.find(d=>/t[ée]l[ée]|telephoto/i.test(d.label));if(tele&&tele.deviceId!==curId)return camStart(tele.deviceId,true)}
  $('#camSel').innerHTML=devs.map((d,i)=>`<option value="${esc(d.deviceId)}"${d.deviceId===curId?' selected':''}>${esc(d.label||'Caméra '+(i+1))}</option>`).join('');
- const caps=cam.track.getCapabilities?cam.track.getCapabilities():{};$('#torchL').hidden=!caps.torch;$('#torch').checked=false;
- camInit(curId);
+ camInit(curId);return true;
 }
 function camInit(curId){
+ const caps=cam.track&&cam.track.getCapabilities?cam.track.getCapabilities():{};$('#torchL').hidden=!caps.torch;$('#torch').checked=false;
  cam.dev=curId;cam.view={cx:vid.videoWidth/2,cy:vid.videoHeight/2,z:1};cam.bg=null;cam.step=-1;
  const sv=load(calibKey,null);
  if(sv&&sv.w===vid.videoWidth&&sv.h===vid.videoHeight&&sv.dev===curId&&setCalib(sv.pts)){if(sv.view)cam.view=sv.view;scheduleRecheck(5000)}else clearCalib();
- $('#camStart').textContent='Redémarrer la caméra';camMsgUpd();
+ camMsgUpd();
  let errShown=false;
  const gen=cam.gen,tick=()=>{if(gen!==cam.gen)return;
-   try{const now=performance.now();process(now);drawPrev();updInfo();recheck(now)}catch(e){console.error(e);if(!errShown){errShown=true;camMsg('Erreur de traitement ('+e.message+'). Touchez « Calibrer à la main » ou « Calibration auto ».')}}
+   try{const now=performance.now();process(now);if(cam.H&&!cam.cal)drawRect(now-cam.lastSeen<S.camHold);else drawPrev();updInfo();recheck(now)}catch(e){console.error(e);if(!errShown){errShown=true;camMsg('Erreur de traitement ('+e.message+'). Touchez « Calibration ».')}}
    sched()},
   sched=()=>vid.requestVideoFrameCallback?vid.requestVideoFrameCallback(tick):requestAnimationFrame(tick);
  sched();
@@ -624,32 +678,49 @@ $('#vidFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;ensureAu
  await vid.play().catch(()=>{});if(!vid.videoWidth)await new Promise(r=>vid.addEventListener('loadedmetadata',r,{once:true}));
  cam.stream={getTracks:()=>[],file:true};cam.track=null;$('#torchL').hidden=true;$('#camSel').innerHTML=`<option>${esc(f.name)}</option>`;
  camInit('fichier:'+f.name);e.target.value=''};
-$('#camStart').onclick=()=>{ensureAudio();camStart()};
-$('#camSel').onchange=e=>camStart(e.target.value,true);
+$('#camStart').onclick=()=>{ensureAudio();useCamera()};
+$('#camSel').onchange=async e=>{const ok=await camStart(e.target.value,true);setSource(ok?'camera':'mouse')};
 $('#torch').onchange=e=>{if(cam.track)cam.track.applyConstraints({advanced:[{torch:e.target.checked}]}).catch(()=>{e.target.checked=false})};
-$('#calib').onclick=()=>{if(!cam.stream)return camMsgUpd();clearCalib();cam.step=0;cam.tmp=[];cam.view={cx:vid.videoWidth/2,cy:vid.videoHeight/2,z:1};camMsgUpd()};
 // luminosité moyenne de la vue affichée (0–255), sur une petite vignette
-function viewLum(){if(!cam.src)return 255;const c=document.createElement('canvas');c.width=64;c.height=48;const x=c.getContext('2d',{willReadFrequently:true});
- x.drawImage(vid,cam.src.sx,cam.src.sy,cam.src.sw,cam.src.sh,0,0,64,48);const d=x.getImageData(0,0,64,48).data;let t=0;for(let j=0;j<d.length;j+=4)t+=d[j]+d[j+1]+d[j+2];return t/(d.length/4)/3}
+function viewLum(src){src=src||cam.src;if(!src)return 255;const c=document.createElement('canvas');c.width=64;c.height=48;const x=c.getContext('2d',{willReadFrequently:true});
+ x.drawImage(vid,src.sx,src.sy,src.sw,src.sh,0,0,64,48);const d=x.getImageData(0,0,64,48).data;let t=0;for(let j=0;j<d.length;j+=4)t+=d[j]+d[j+1]+d[j+2];return t/(d.length/4)/3}
 const setTorch=on=>cam.track?cam.track.applyConstraints({advanced:[{torch:on}]}).then(()=>true,()=>false):Promise.resolve(false);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let calBusy=false;
 // compte à rebours : laisse le téléphone se stabiliser après l'appui sur le bouton
 async function countdown(){for(let k=3;k>0;k--){camMsg(`Calibration dans ${k}… ne touchez plus le téléphone.`);if(A)beep(A.ctx.currentTime+.01,880,.08,'sine',.4);await wait(1000)}}
-$('#autoCal').onclick=async()=>{
- if(!cam.stream)return camMsgUpd();if(calBusy)return;calBusy=true;
+/* Calibration : on touche la cible sur l'image brute ; 3 s plus tard, la calibration automatique est essayée
+   sur des fenêtres de tailles croissantes centrées sur le point touché. */
+const srcAt=(u,v,z)=>{const VW=vid.videoWidth,VH=vid.videoHeight,sw=VW/z,sh=VH/z;return{sx:clamp(u-sw/2,0,VW-sw),sy:clamp(v-sh/2,0,VH-sh),sw,sh}};
+function srcAroundTarget(){const c=hApply(cam.Hi,0,0),p=cam.pts,dia=Math.hypot(p[1][0]-p[3][0],p[1][1]-p[3][1]);return srcAt(c[0],c[1],clamp(vid.videoWidth/(2.2*dia),1,16))}
+function findTarget(u,v){
+ for(const z of [3,4.5,6,8,11,15,2]){const src=srcAt(u,v,z);let p=null;try{p=autoCalib(true,src)}catch(e){}if(!p)continue;
+  const dia=Math.hypot(p[1][0]-p[3][0],p[1][1]-p[3][1]);if(dia>.2*src.sw&&dia<.92*Math.min(src.sw,src.sh))return p}
+ return null}
+async function calibrateAt(u,v){
+ if(calBusy)return;calBusy=true;
  try{await countdown()}catch(e){}
- clearCalib();cam.step=-1;
- const caps=cam.track&&cam.track.getCapabilities?cam.track.getCapabilities():{},dark=viewLum()<70,wasOn=$('#torch').checked;let lit=false;
+ const caps=cam.track&&cam.track.getCapabilities?cam.track.getCapabilities():{},src=srcAt(u,v,4),lum=viewLum(src),dark=lum<70,wasOn=$('#torch').checked;let lit=false,pts=null;
  try{
-  if(dark&&caps.torch&&!wasOn){camMsg('Image sombre : j’allume la lampe le temps de la calibration…');lit=await setTorch(true);if(lit)await wait(900)} // laisse l'exposition se stabiliser
-  let ok=autoCalib();
-  if(!ok&&dark&&!lit)camMsg(caps.torch?'Image trop sombre : cochez « Lampe » ou allumez la lumière, puis recommencez.':'Image trop sombre et lampe non pilotable depuis le navigateur : allumez la lumière, calibrez, puis éteignez.');
-  else if(ok&&lit)camMsg('Calibration automatique faite (lampe allumée puis éteinte) : vérifiez que les cercles verts coïncident avec les anneaux.');
- }catch(e){console.error(e);camMsg('Calibration automatique impossible ('+e.message+').')}
- if(lit){await setTorch(false);cam.bg=null} // lampe éteinte : le point laser ressort mieux dans le noir ; on réapprend le fond
+  if(dark&&caps.torch&&!wasOn){camMsg('Image sombre : j’allume la lampe le temps de la calibration…');lit=await setTorch(true);if(lit)await wait(900)}
+  camMsg('Recherche de la cible…');await wait(30);
+  pts=findTarget(u,v);
+ }catch(e){console.error(e)}
+ if(lit){await setTorch(false);cam.bg=null}
  calBusy=false;
-};
+ const old=cam.pts.length===4?cam.pts.slice():null;
+ if(pts&&setCalib(pts)){const c=hApply(cam.Hi,0,0);cam.view={cx:c[0],cy:c[1],z:4};saveCalib();scheduleRecheck(5000);endCal();say('Calibration réussie.')}
+ else{if(old)setCalib(old);else clearCalib();if(A)say('Cible non trouvée.');cam.view={cx:u,cy:v,z:clamp(cam.view.z*2,2,16)}; // on zoome sur le point touché pour un nouvel essai plus précis
+ camMsg(lum<35&&!lit?'Image trop sombre : allumez la lumière et touchez à nouveau la cible.':'Cible non trouvée : l’image est agrandie autour du point touché. Touchez à nouveau le centre de la cible (pièce éclairée), ou utilisez la calibration manuelle.')}
+}
+function startCal(){cam.cal=true;cam.step=-1;cam.view={cx:vid.videoWidth/2,cy:vid.videoHeight/2,z:1};updCalUI();camMsgUpd()}
+function endCal(){cam.cal=false;cam.step=-1;updCalUI();camMsgUpd()}
+function updCalUI(){const c=!!cam.cal;$('#calBtn').hidden=c;$('#calCancel').hidden=!c;$('#calManual').hidden=!c;$('#zIn').hidden=$('#zOut').hidden=!c}
+$('#calBtn').onclick=async()=>{ensureAudio();
+ if(S.source!=='camera'||!cam.stream){if(!(await useCamera()))return}
+ startCal()};
+$('#calCancel').onclick=()=>{if(cam.pts.length===4)setCalib(cam.pts);endCal()};
+$('#calManual').onclick=()=>{cam.step=0;cam.tmp=[];cam.view={cx:vid.videoWidth/2,cy:vid.videoHeight/2,z:1};updCalUI();camMsgUpd()};
 /* Recalibration de contrôle : 5 s après une calibration, puis toutes les 60 s, quand le laser est éteint
    depuis 3 s et l'image assez claire. La nouvelle calibration n'est gardée que si elle est proche de l'ancienne
    (moins de 3 % du diamètre) ; sinon on prévient que la cible ou le téléphone a bougé. */
@@ -657,12 +728,12 @@ let recheckAt=0;
 function scheduleRecheck(ms){recheckAt=performance.now()+ms}
 function recheck(now){
  if(!recheckAt||now<recheckAt||calBusy||!cam.H||cam.step>=0||now-cam.lastSeen<3000)return;
- recheckAt=now+60000;if(viewLum()<70)return;
- let pts=null;try{pts=autoCalib(true)}catch(e){}
+ if(cam.cal)return;recheckAt=now+60000;const src=srcAroundTarget();if(viewLum(src)<70)return;
+ let pts=null;try{pts=autoCalib(true,src)}catch(e){}
  if(!pts)return;
  const old=cam.pts,dia=Math.hypot(old[1][0]-old[3][0],old[1][1]-old[3][1]),dev=Math.max(...pts.map((p,i)=>Math.hypot(p[0]-old[i][0],p[1]-old[i][1])));
  if(dev<.03*dia){if(setCalib(pts))saveCalib();else setCalib(old)}
- else camMsg(`Attention : la cible semble avoir bougé (écart ${Math.round(dev)} px). Touchez « Calibration auto » pour recalibrer.`);
+ else camMsg(`Attention : la cible semble avoir bougé (écart ${Math.round(dev)} px). Touchez « Calibration » pour recalibrer.`);
 }
 
 /* Enregistrement de débogage : vidéo brute de la caméra + journal des détections (JSON) */
@@ -692,15 +763,22 @@ const zoom=f=>{if(!cam.stream)return;const v=cam.view;v.z=clamp(v.z*f,1,16);if(c
 $('#zIn').onclick=()=>zoom(1.5);$('#zOut').onclick=()=>zoom(1/1.5);
 $('#bgReset').onclick=()=>{cam.bg=null};
 cv.addEventListener('pointerdown',e=>{
- if(!cam.src)return;e.preventDefault();
+ ensureAudio();if(!cam.cal||!cam.src||calBusy)return;e.preventDefault();
  const b=cv.getBoundingClientRect(),u=cam.src.sx+(e.clientX-b.left)/b.width*cam.src.sw,w=cam.src.sy+(e.clientY-b.top)/b.height*cam.src.sh;
- if(cam.step<0){cam.view.cx=u;cam.view.cy=w;return} // hors calibration : toucher recentre l'image
+ if(cam.step<0)return calibrateAt(u,w); // calibration automatique autour du point touché
  if(cam.step===0){cam.view={cx:u,cy:w,z:Math.max(cam.view.z,4)};cam.step=1;cam.tmp=[]}
- else{cam.tmp.push([u,w]);if(cam.tmp.length===4){cam.step=-1;if(setCalib(cam.tmp.slice())){saveCalib();scheduleRecheck(5000)}else{clearCalib();return camMsg('Points incohérents (ordre attendu : haut, droite, bas, gauche). Touchez « Calibrer à la main » pour recommencer.')}}else cam.step++}
- camMsgUpd();
+ else{cam.tmp.push([u,w]);if(cam.tmp.length===4){cam.step=-1;if(setCalib(cam.tmp.slice())){saveCalib();scheduleRecheck(5000);endCal();say('Calibration réussie.');return}else{clearCalib();cam.step=0;cam.tmp=[];updCalUI();return camMsg('Points incohérents (ordre attendu : haut, droite, bas, gauche). Recommencez : touchez le centre de la cible.')}}else cam.step++}
+ updCalUI();camMsgUpd();
 });
-function updSource(){const c=S.source==='camera';$('#camBox').hidden=!c;if(!c)camStop();
- $('#hint').textContent=c?'Mode caméra : démarrez la caméra, calibrez la cible éclairée, puis visez avec le pointeur laser. Relâchez le bouton du laser pour tirer.':S.laser==='hold'?'Mode trackpad : maintenez le clic (ou la touche Espace) pour allumer le laser, guidez-vous à l’oreille, relâchez pour tirer.':'Mode trackpad : le laser suit la souris sur la cible. Tirez avec le déclenchement choisi, ou la touche Entrée.'}
+async function useCamera(){const ok=await camStart();setSource(ok?'camera':'mouse');if(!ok)camMsg('Caméra refusée ou indisponible : mode souris. Touchez « Calibration » pour réessayer.');return ok}
+function setSource(m){S.source=m;save();const c=m==='camera';
+ if(!c){camStop();cam.cal=false;updCalUI()}
+ $('#camView').hidden=!c;$('#fig').hidden=c;$('#bBlind').hidden=c;$('#keysHint').hidden=c;$('#mouseBtn').textContent=c?'Mode souris':'Mode caméra';
+ $('#hint').textContent=c?'Visez la cible avec le pointeur laser et guidez-vous à l’oreille. '+(S.trigger==='flick'?'Pour tirer : secousse vers le haut, puis laser éteint ou hors de la cible.':'Pour tirer : éteignez le laser ; le tir est validé au bout d’une seconde.')
+  :S.laser==='hold'?'Mode souris : maintenez le clic (ou Espace) pour allumer le laser, guidez-vous à l’oreille, relâchez pour tirer.':'Mode souris : le laser suit la souris sur la cible. Tirez avec la touche Entrée.';
+ if(!c)$('#camMsg').textContent='';else camMsgUpd()}
+const updSource=()=>setSource(S.source);
+$('#mouseBtn').onclick=()=>{ensureAudio();if(S.source==='camera')setSource('mouse');else useCamera()};
 
 /* ---------- Boucle ---------- */
 let lastT=performance.now();
@@ -709,12 +787,15 @@ function frame(now){
  let on,x,y;
  if(S.source==='camera'){on=!!(cam.stream&&cam.H)&&now-cam.lastSeen<S.camHold;x=cam.x;y=cam.y}
  else{on=laserOn();x=ptr.x+tr.x;y=ptr.y+tr.y}
- samples.push({t:now,x,y,on});while(samples.length&&samples[0].t<now-3000)samples.shift();
- if(on&&!wasOn)onSince=now;
- if(on)lastOnT=now;
- if(!on&&wasOn&&S.trigger==='off'&&lastOnT-onSince>=250)fire(lastOnT-80);
- if(on&&S.trigger==='flick'&&now>refract)checkFlick(now);
- wasOn=on;
+ samples.push({t:now,x,y,on});while(samples.length&&samples[0].t<now-4000)samples.shift();
+ /* Règle de tir : un épisode commence quand le point vise la cible. Il se termine quand le laser est éteint
+    (mode extinction) ou éteint/hors cible (mode secousse) depuis S.conf secondes. Le tir est alors validé
+    si la visée a duré au moins 300 ms (et, en mode secousse, si une secousse a eu lieu juste avant). */
+ const onT=on&&Math.hypot(x,y)<=R[0]*1.15;
+ if(on)lastAny=now;
+ if(onT){if(ep===null)ep=now;lastOnT=now}
+ if(ep!==null&&now>=pauseUntil){const fl=S.trigger==='flick',offFor=fl?now-lastOnT:now-lastAny;
+  if(offFor>=S.conf*1000){if(lastOnT-ep>=300&&(fl?flickOK():lastAny-lastOnT<=300))fire(lastOnT-(fl?150:80));ep=null}}
  dot.style.display=on?'':'none';if(on){dot.setAttribute('cx',x.toFixed(2));dot.setAttribute('cy',y.toFixed(2))}
  const rd=$('#read');
  rd.textContent=on?`x ${x>=0?'+':'−'}${fmt(Math.abs(cm(x)))} cm · y ${y<=0?'+':'−'}${fmt(Math.abs(cm(y)))} cm · zone ${scoreOf(Math.hypot(x,y))||'hors cible'}`:'Laser éteint';
@@ -758,7 +839,7 @@ function updStart(){$('#start').textContent=!A?'Activer le son':muted?'Réactive
 $('#start').onclick=()=>{if(!A){ensureAudio();say('Cible sonore prête.')}else{muted=!muted;updStart()}};
 
 addEventListener('keydown',e=>{
- if(e.target.matches('input,select,textarea')||e.metaKey||e.ctrlKey||e.altKey||!$('#vHelp').hidden)return;
+ if(e.target.matches('input,select,textarea')||e.metaKey||e.ctrlKey||e.altKey||$('#vMain').hidden)return;
  const onCtl=e.target.matches('button,a,summary');
  if(e.code==='Space'&&!onCtl){e.preventDefault();ensureAudio();if(!e.repeat)space=true;return}
  if(e.key==='Enter'&&!onCtl){e.preventDefault();ensureAudio();manualFire();return}
@@ -769,7 +850,11 @@ addEventListener('keyup',e=>{if(e.code==='Space')space=false});
 addEventListener('blur',()=>{space=false;ptr.down=false});
 
 /* ---------- Réglages ---------- */
-const outFmt={vol:v=>Math.round(v*100)+' %',win:v=>fmt(+v)+' s',flick:v=>fmt(+v)+' cm',rate:v=>fmt(+v)+'×',tremor:v=>fmt(+v)+' cm',slow:v=>fmt(+v,2)+' s',fast:v=>fmt(+v,2)+' s',camThr:v=>String(v),camHold:v=>v+' ms'};
+function syncCtl(){document.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k,o=document.querySelector(`[data-o="${k}"]`);if(el.type==='checkbox')el.checked=!!S[k];else el.value=S[k];if(o&&outFmt[k])o.textContent=outFmt[k](S[k])});
+ document.querySelectorAll('[data-seg]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.seg]===b.dataset.v)))}
+document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{ensureAudio();S[b.dataset.seg]=b.dataset.v;save();syncCtl();render();
+ if(b.dataset.seg==='mode')say(S.mode==='dist'?'Mode tonalité.':'Mode hauteur et rythme.');else say(S.dir==='clock'?'Directions en heures.':'Directions en mots.')});
+const outFmt={vol:v=>Math.round(v*100)+' %',win:v=>fmt(+v)+' s',flick:v=>fmt(+v)+' cm',rate:v=>fmt(+v)+'×',tremor:v=>fmt(+v)+' cm',slow:v=>fmt(+v,2)+' s',fast:v=>fmt(+v,2)+' s',camThr:v=>String(v),camHold:v=>v+' ms',conf:v=>fmt(+v)+' s'};
 $('#bReset').onclick=()=>{S={...DEF};save();location.reload()};
 document.querySelectorAll('[data-k]').forEach(el=>{
  const k=el.dataset.k,o=document.querySelector(`[data-o="${k}"]`);
@@ -779,12 +864,14 @@ document.querySelectorAll('[data-k]').forEach(el=>{
   S[k]=el.type==='checkbox'?el.checked:el.type==='range'?+el.value:el.type==='number'?(+el.value||DEF[k]):el.value;
   if(o)o.textContent=outFmt[k](S[k]);
   if(k==='vol'&&A)A.master.gain.setTargetAtTime(S.vol,A.ctx.currentTime,.02);
-  if(k==='laser'||k==='source')updSource();
-  save();render();
+  if(k==='laser'||k==='trigger')updSource();
+  save();render();syncCtl();
  });
 });
-function route(){const h=location.hash==='#aide';$('#vMain').hidden=h;$('#vHelp').hidden=!h;if(h){space=false;ptr.down=false}scrollTo(0,0)}
-addEventListener('hashchange',route);route();updSource();
+function route(){const h=location.hash,v=h==='#aide'?'vHelp':h==='#reglages'?'vSettings':'vMain';for(const id of['vMain','vSettings','vHelp'])$('#'+id).hidden=id!==v;if(v!=='vMain'){space=false;ptr.down=false}scrollTo(0,0)}
+addEventListener('hashchange',route);route();syncCtl();
+addEventListener('pointerdown',()=>ensureAudio(),{once:true,capture:true});
+setSource(S.source==='camera'?'camera':'mouse');useCamera(); // la caméra est demandée dès l'arrivée ; refus → mode souris
 render();requestAnimationFrame(frame);
 }
 </script>
