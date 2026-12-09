@@ -93,7 +93,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.9 · 10 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.11 · 10 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -259,9 +259,9 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
  <h3>Le tir</h3>
  <ul>
   <li><b>Extinction du laser</b> (par défaut) : éteignez le laser pour tirer. Le tir est validé quand le laser est resté éteint 1 seconde (durée réglable) : un trou de détection bref n’est donc pas pris pour un tir.</li>
-  <li><b>Secousse</b> : donnez un petit coup rapide vers le haut (3 cm sur la cible par défaut), puis éteignez le laser ou laissez-le hors de la cible pendant 1 seconde.</li>
+  <li><b>Secousse</b> : donnez un petit coup rapide vers le haut (3 cm sur la cible par défaut), puis éteignez le laser ou laissez-le hors de la cible pendant 1 seconde (0,5 s suffit si la secousse a été nettement reconnue).</li>
   <li>Si la secousse a été trop rapide pour être bien vue (le point disparaît d’un coup), après au moins 1 s de visée puis 1 s de laser invisible, le site réexamine les dernières positions avec un critère assoupli et place le tir juste avant le début du mouvement.</li>
-  <li>Il faut avoir visé la cible au moins 0,3 s. Le tir retient la meilleure position du point pendant la fenêtre réglable précédant la fin de la visée (0,5 s par défaut) ; en mode secousse, la fenêtre s’arrête au début du mouvement. La touche Entrée tire immédiatement (mode souris).</li>
+  <li>Il faut avoir visé la cible au moins 0,3 s. Le tir retient la meilleure position du point pendant la fenêtre réglable précédant la fin de la visée (0,5 s par défaut), en écartant les faux points d’une seule image ; en mode secousse, la fenêtre s’arrête au début du mouvement. La touche Entrée tire immédiatement (mode souris).</li>
   <li>La voix donne le score et la direction de l’écart, en heures (« 4, à 2 heures ») ou en mots (« 4, haut-droite ») : le choix se fait sur la page d’accueil. Le récapitulatif indique aussi le point moyen des impacts, utile pour corriger un défaut de visée régulier.</li>
  </ul>
 
@@ -387,9 +387,11 @@ function phrase(s){if(s.score===6)return '6, centre !';const dir=direction(s.x,s
 
 const samples=[];let lastOnT=0,lastAny=0,lastObs=-1,ep=null,wasOnP=false;
 function fire(end){
- const W=S.win*1000,on=samples.filter(s=>s.on),near=(a,b)=>b&&Math.hypot(a.x-b.x,a.y-b.y)<=10;
- // positions isolées écartées (ni la précédente ni la suivante à moins de 10 unités, 7,5 mm) : faux point d'une image
- let c=on.filter((s,i)=>s.t<=end&&s.t>=end-W&&(near(s,on[i-1])||near(s,on[i+1])));
+ const W=S.win*1000,on=samples.filter(s=>s.on),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ // faux point d'une image : loin (> 7,5 mm) de la position précédente et de la suivante, alors que celles-ci
+ // sont proches l'une de l'autre (< 11 mm). Il est écarté ; un vrai mouvement rapide, lui, est conservé.
+ const isolated=i=>{const a=on[i-1],b=on[i+1],s=on[i];return !!(a&&b)&&dist(s,a)>10&&dist(s,b)>10&&dist(a,b)<15};
+ let c=on.filter((s,i)=>s.t<=end&&s.t>=end-W&&!isolated(i));
  if(!c.length)c=on.filter(s=>s.t<=end&&s.t>=end-W);
  if(!c.length)c=on.filter(s=>s.t<=end).slice(-1);
  if(!c.length)return false;
@@ -583,7 +585,17 @@ function detect(cur,bg,red,pw,ph,st,thr,acq){
  if(st.trk){let m=-1,mi=-1;const x0=Math.max(0,st.px-R2),x1=Math.min(pw-1,st.px+R2),y0=Math.max(0,st.py-R2),y1=Math.min(ph-1,st.py+R2);
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*pw+x,v=cur[i]-bg[i];if(v>m){m=v;mi=i}}
   if(mi>=0){c=evalAt(mi,m);cand=strong(c)||weak(c)}}
- if(!cand&&gi>=0){c=evalAt(gi,gm);cand=strong(c);if(cand&&!st.trk){const z=zoneAt(c);st.hard=z===2?2:z===3?1:0;if(st.hard===2&&c.maxD<1.5*thr)cand=false}}
+ // accroche : les 6 plus forts maxima (écartés d'au moins 15 px) sont examinés, du plus fort au plus faible ;
+ // on garde le premier qui ressemble à un laser (les bords de la cible ou les chiffres peuvent dépasser le laser
+ // quand l'image bouge un peu par rapport au fond)
+ if(!cand&&gi>=0){const tried=[],sup=15,lim=Math.max(thr,12*mean);let first=null;
+  for(let k=0;k<6&&!cand;k++){let m=-1,mi=-1;
+   if(k===0){m=gm;mi=gi}else for(let i=0;i<n;i++){if(acq&&!acq[i])continue;const v=cur[i]-bg[i];if(v<=m)continue;const x=i%pw,y=(i/pw)|0;let near=false;for(const t of tried)if(Math.abs(t[0]-x)<=sup&&Math.abs(t[1]-y)<=sup){near=true;break}if(!near){m=v;mi=i}}
+   if(mi<0||m<lim)break;
+   const cc=evalAt(mi,m);tried.push([cc.mx,cc.my]);if(!first)first=cc;
+   if(strong(cc)){let ok=true,hard=0;if(!st.trk){const z=zoneAt(cc);hard=z===2?2:z===3?1:0;if(hard===2&&cc.maxD<1.5*thr)ok=false}
+    if(ok){c=cc;cand=true;if(!st.trk)st.hard=hard}}}
+  if(!c)c=first}
  if(!c)c={mx:0,my:0,maxD:0,conc:0,rp:0};
  const dist=Math.hypot(c.mx-st.px,c.my-st.py);
  st.run=cand?(st.run>0&&dist<=40?st.run+1:1):0;
@@ -822,7 +834,9 @@ function shotStep(now,on,x,y,tObs=now){ // tObs : instant de la dernière observ
  if(on)lastAny=tObs;
  if(onT){if(ep===null)ep=tObs;lastOnT=tObs}
  if(ep!==null&&now>=pauseUntil){const fl=S.trigger==='flick',offFor=fl?now-lastOnT:now-lastAny;
-  if(offFor>=S.conf*1000){
+  // secousse nettement reconnue : la moitié de la durée suffit (le tireur peut revenir viser assez vite)
+  if(fl&&offFor>=S.conf*500&&offFor<S.conf*1000&&lastOnT-ep>=300&&flickOK()){fire(flickStart());ep=null}
+  else if(offFor>=S.conf*1000){
    if(lastOnT-ep<300)ep=null;
    else if(!fl){if(lastAny-lastOnT<=300)fire(lastOnT-80);ep=null}
    else if(flickOK()){fire(flickStart());ep=null}
