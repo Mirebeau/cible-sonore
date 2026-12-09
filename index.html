@@ -93,7 +93,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.5 · 9 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.6 · 9 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -134,6 +134,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <div class="segs">
    <div class="seg" role="group" aria-label="Mode sonore"><button data-seg="mode" data-v="dist">Tonalité</button><button data-seg="mode" data-v="axes">Hauteur + rythme</button></div>
    <div class="seg" role="group" aria-label="Annonce de la direction"><button data-seg="dir" data-v="clock">« 5 heures »</button><button data-seg="dir" data-v="short">« bas-droite »</button></div>
+   <div class="seg" role="group" aria-label="Déclenchement du tir"><button data-seg="trigger" data-v="off">Tir : éteindre</button><button data-seg="trigger" data-v="flick">Secousse</button></div>
   </div>
  </div>
 
@@ -870,7 +871,8 @@ addEventListener('blur',()=>{space=false;ptr.down=false});
 function syncCtl(){document.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k,o=document.querySelector(`[data-o="${k}"]`);if(el.type==='checkbox')el.checked=!!S[k];else el.value=S[k];if(o&&outFmt[k])o.textContent=outFmt[k](S[k])});
  document.querySelectorAll('[data-seg]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.seg]===b.dataset.v)))}
 document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{ensureAudio();S[b.dataset.seg]=b.dataset.v;save();syncCtl();render();
- if(b.dataset.seg==='mode')say(S.mode==='dist'?'Mode tonalité.':'Mode hauteur et rythme.');else say(S.dir==='clock'?'Directions en heures.':'Directions en mots.')});
+ const k=b.dataset.seg;if(k==='trigger')updSource();
+ say(k==='mode'?(S.mode==='dist'?'Mode tonalité.':'Mode hauteur et rythme.'):k==='dir'?(S.dir==='clock'?'Directions en heures.':'Directions en mots.'):(S.trigger==='off'?'Tir en éteignant le laser.':'Tir par secousse vers le haut.'))});
 const outFmt={vol:v=>Math.round(v*100)+' %',win:v=>fmt(+v)+' s',flick:v=>fmt(+v)+' cm',rate:v=>fmt(+v)+'×',tremor:v=>fmt(+v)+' cm',slow:v=>fmt(+v,2)+' s',fast:v=>fmt(+v,2)+' s',camThr:v=>String(v),camHold:v=>v+' ms',conf:v=>fmt(+v)+' s'};
 $('#bReset').onclick=()=>{S={...DEF};save();location.reload()};
 document.querySelectorAll('[data-k]').forEach(el=>{
