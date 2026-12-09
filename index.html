@@ -49,6 +49,7 @@ a.btn{display:inline-flex;align-items:center;font:600 16px Barlow,sans-serif;min
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
 .seg button{border:0;border-radius:0;min-width:7.5em}.seg button+button{border-left:1.5px solid var(--line)}
 .seg button[aria-pressed=true]{background:var(--red);color:var(--on)}
+.recbar{align-items:center}.recstate{font-weight:600;color:var(--red);font-variant-numeric:tabular-nums}
 .links{display:flex;flex-wrap:wrap;gap:10px;padding-top:0}
 .cam{max-width:1240px}
 .prev{margin:12px 0}.prev canvas{display:block;width:100%;background:#000;border-radius:8px;touch-action:none;cursor:crosshair}
@@ -93,7 +94,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.11 · 10 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.12 · 10 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -101,6 +102,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 <main class="band app">
  <div class="viewcol">
   <div id="camView" class="camview" hidden><canvas id="camCv" aria-label="Image de la caméra, avec la cible et les impacts"></canvas></div>
+  <div class="btns ctl recbar" id="recBar" hidden><span id="recState" class="recstate"></span><button id="recStop">⏹︎ Stop</button><span id="recOut" class="btns"></span></div>
   <div class="fig" id="fig" hidden>
    <svg id="target" viewBox="-100 -100 200 200" tabindex="0" role="img" aria-label="Cible : maintenez le clic pour allumer le laser, relâchez pour tirer">
     <defs><filter id="glow" x="-2" y="-2" width="5" height="5"><feGaussianBlur stdDeviation="1.6"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
@@ -156,7 +158,6 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 <nav class="band links">
  <a class="btn" href="#reglages">Réglages avancés</a><a class="btn" href="#aide">Aide</a><button id="mouseBtn">Mode souris</button><button id="start">Activer le son</button><button id="recBtn" hidden>Enregistrer une vidéo</button>
 </nav>
-<div class="band btns" id="recOut" style="padding-top:0"></div>
 <p class="band note">Ne visez jamais une personne ou un animal : voir les <a href="#aide">consignes de sécurité laser</a>. Site réalisé par Claude (IA d’Anthropic) sous la supervision de J.M. Mirebeau.</p>
 <video id="vid" playsinline muted autoplay></video>
 </div>
@@ -244,7 +245,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <li>Éteignez la lumière si vous le souhaitez : la calibration est gardée tant que le téléphone ne bouge pas. Une vérification automatique a lieu 5 s après la calibration, puis toutes les minutes quand le laser est éteint et la pièce éclairée : elle affine la calibration si elle est proche, et prévient si la cible semble avoir bougé.</li>
   <li>Un point n’est accepté que s’il est très lumineux, rouge, compact, vu sur 3 images de suite au même endroit, et d’abord repéré sur la cible : les reflets autour, la texture du mur et les petits mouvements du téléphone sont ignorés.</li>
   <li>Dans les <a href="#reglages">réglages avancés</a> : choix de la caméra, lampe, seuil de détection (le baisser si le point n’est pas vu, le monter en cas de fausses détections), « Réinitialiser le fond » après un changement d’éclairage, et « Ouvrir une vidéo… » (rejoue une vidéo comme si c’était la caméra).</li>
-   <li>Pour le débogage, « Enregistrer une vidéo » (en bas de l’accueil) produit la vidéo de la caméra et un journal des détections, à télécharger.</li>
+   <li>Pour le débogage, « Enregistrer une vidéo » (en bas de l’accueil) remonte la page, attend 5 secondes (bips), puis enregistre la vidéo de la caméra et un journal des détections. Sous la vidéo : ⏹ pour arrêter, puis ⬇ pour télécharger la vidéo et le journal.</li>
  </ol>
 
  <h3>Les sons</h3>
@@ -687,7 +688,7 @@ function updInfo(){
  if(cam.H){const[a,b]=[cam.pts[1],cam.pts[3]];t+=` · cercle extérieur ≈ ${Math.round(Math.hypot(a[0]-b[0],a[1]-b[1]))} px de diamètre`}
  $('#camInfo').textContent=t;
 }
-function camStop(){if(rec.on)stopRec();cam.gen++;if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;cam.det=false}
+function camStop(){if(rec.on||rec.wait)stopRec();cam.gen++;if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;cam.det=false}
 async function camStart(devId,auto){
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg('Caméra indisponible : la page doit être ouverte en HTTPS (ou sur localhost), hors de claude.ai.');return false}
  camStop();camMsg('Ouverture de la caméra…');
@@ -783,13 +784,29 @@ function recheck(now){
 /* Enregistrement de débogage : vidéo brute de la caméra + journal des détections (JSON) */
 const rec={on:false,t0:0,wall:0,log:[],mr:null,chunks:[]};
 const pad=v=>String(v).padStart(2,'0');
-function stopRec(){rec.on=false;try{rec.mr.stop()}catch(e){}$('#recBtn').textContent='Enregistrer une vidéo';camMsg('Enregistrement terminé : téléchargez la vidéo et le journal en bas de la page.')}
+function stopRec(){
+ if(rec.wait){clearInterval(rec.wait);rec.wait=0;$('#recBar').hidden=true;$('#recBtn').textContent='Enregistrer une vidéo';return camMsgUpd()} // annulé pendant le minuteur
+ rec.on=false;clearInterval(rec.tick);try{rec.mr.stop()}catch(e){}$('#recBtn').textContent='Enregistrer une vidéo';
+ $('#recStop').hidden=true;$('#recState').textContent='Enregistrement terminé :'}
+$('#recStop').onclick=()=>stopRec();
+const fmtDur=ms=>{const t=Math.floor(ms/1000);return Math.floor(t/60)+':'+pad(t%60)};
 $('#recBtn').onclick=()=>{
- if(rec.on)return stopRec();
+ if(rec.on||rec.wait)return stopRec();
  if(!cam.stream||!cam.track)return camMsg('Démarrez la caméra (on ne peut pas enregistrer une vidéo ouverte depuis un fichier).');
  if(!window.MediaRecorder)return camMsg('Enregistrement vidéo non disponible dans ce navigateur.');
+ // on remonte voir la vidéo, puis minuteur de 5 s (le temps de lâcher le téléphone et que le support se stabilise)
+ scrollTo({top:0,behavior:'smooth'});ensureAudio();
+ $('#recBar').hidden=false;$('#recStop').hidden=false;$('#recOut').innerHTML='';$('#recBtn').textContent='Annuler la vidéo';
+ let k=5;const step=()=>{if(k===0){clearInterval(rec.wait);rec.wait=0;return startRec()}
+  $('#recState').textContent=`Départ dans ${k} s`;if(A)beep(A.ctx.currentTime+.01,660,.06,'sine',.3);k--};
+ step();rec.wait=setInterval(step,1000);
+};
+const recFail=t=>{$('#recBar').hidden=true;$('#recBtn').textContent='Enregistrer une vidéo';camMsg(t)};
+function startRec(){
+ if(!cam.stream||!cam.track)return recFail('Démarrez la caméra (on ne peut pas enregistrer une vidéo ouverte depuis un fichier).');
+ if(!window.MediaRecorder)return recFail('Enregistrement vidéo non disponible dans ce navigateur.');
  const type=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
- try{rec.mr=new MediaRecorder(cam.stream,type?{mimeType:type,videoBitsPerSecond:12e6}:{})}catch(e){return camMsg('Enregistrement impossible ('+e.message+').')}
+ try{rec.mr=new MediaRecorder(cam.stream,type?{mimeType:type,videoBitsPerSecond:12e6}:{})}catch(e){return recFail('Enregistrement impossible ('+e.message+').')}
  rec.chunks=[];rec.log=[];$('#recOut').innerHTML='';
  rec.mr.ondataavailable=e=>{if(e.data&&e.data.size)rec.chunks.push(e.data)};
  rec.mr.onstop=()=>{
@@ -798,11 +815,13 @@ $('#recBtn').onclick=()=>{
   const meta={debut:stamp,video:[vid.videoWidth,vid.videoHeight],roi:cam.roi,calibration:cam.pts,reglages:S,
    colonnes:['t_ms','detecte','vx','vy','x_cible','y_cible','signal','bruit','compacite','rouge'],journal:rec.log};
   const jb=new Blob([JSON.stringify(meta)],{type:'application/json'});
-  $('#recOut').innerHTML=`<a class="btn" href="${URL.createObjectURL(vb)}" download="cible-${stamp}.${ext}">Télécharger la vidéo</a> <a class="btn" href="${URL.createObjectURL(jb)}" download="cible-${stamp}.json">Télécharger le journal</a>`;
+  $('#recOut').innerHTML=`<a class="btn" href="${URL.createObjectURL(vb)}" download="cible-${stamp}.${ext}">⬇︎ Vidéo</a><a class="btn" href="${URL.createObjectURL(jb)}" download="cible-${stamp}.json">⬇︎ Journal (JSON)</a>`;
  };
  rec.t0=performance.now();rec.wall=Date.now();rec.on=true;rec.mr.start(1000);
- $('#recBtn').textContent='Arrêter la vidéo';camMsg('Enregistrement en cours…');
-};
+ if(A)beep(A.ctx.currentTime+.01,990,.12,'sine',.35);
+ $('#recBtn').textContent='Arrêter la vidéo';
+ const upd=()=>{$('#recState').textContent='⏺︎ '+fmtDur(performance.now()-rec.t0)};upd();rec.tick=setInterval(upd,500);
+}
 const zoom=f=>{if(!cam.stream)return;const v=cam.view;v.z=clamp(v.z*f,1,16);if(cam.src){v.cx=cam.src.sx+cam.src.sw/2;v.cy=cam.src.sy+cam.src.sh/2}};
 $('#zIn').onclick=()=>zoom(1.5);$('#zOut').onclick=()=>zoom(1/1.5);
 $('#bgReset').onclick=()=>{cam.bg=null};
