@@ -6,6 +6,8 @@ Un smartphone filme la cible, détecte le point laser, et indique sa position pa
 
 Site : https://mirebeau.github.io/cible-sonore/
 
+Conçu pour les cibles cartonnées de 15 cm à 6 anneaux (disque crème sur fond rouge). Sur iPhone, « Sur l'écran d'accueil » l'installe comme une application.
+
 Tout tient dans `index.html` (HTML, CSS et JavaScript, sans dépendance). La caméra nécessite HTTPS, ou `localhost`.
 
 **Sécurité laser** : ne jamais viser les yeux, une personne ou un animal ; personne entre le tireur et la cible ; pointeur de classe 1 ou 2 uniquement.
