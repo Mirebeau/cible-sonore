@@ -93,7 +93,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.6 · 9 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.7 · 9 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -260,6 +260,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
  <ul>
   <li><b>Extinction du laser</b> (par défaut) : éteignez le laser pour tirer. Le tir est validé quand le laser est resté éteint 1 seconde (durée réglable) : un trou de détection bref n’est donc pas pris pour un tir.</li>
   <li><b>Secousse</b> : donnez un petit coup rapide vers le haut (3 cm sur la cible par défaut), puis éteignez le laser ou laissez-le hors de la cible pendant 1 seconde.</li>
+  <li>Si la secousse a été trop rapide pour être bien vue (le point disparaît d’un coup), après au moins 1 s de visée puis 1 s de laser invisible, le site réexamine les dernières positions avec un critère assoupli et place le tir juste avant le début du mouvement.</li>
   <li>Il faut avoir visé la cible au moins 0,3 s. Le tir retient la meilleure position du point pendant la fenêtre réglable précédant la fin de la visée (0,5 s par défaut) ; en mode secousse, la fenêtre s’arrête au début du mouvement. La touche Entrée tire immédiatement (mode souris).</li>
   <li>La voix donne le score et la direction de l’écart, en heures (« 4, à 2 heures ») ou en mots (« 4, haut-droite ») : le choix se fait sur la page d’accueil. Le récapitulatif indique aussi le point moyen des impacts, utile pour corriger un défaut de visée régulier.</li>
  </ul>
@@ -403,6 +404,18 @@ function flickY0(){const b=samples.filter(s=>s.on&&s.t>=lastOnT-500&&s.t<=lastOn
 function flickOK(){const amp=S.flick*200/S.size,y0=flickY0(),after=samples.filter(s=>s.on&&s.t>=lastOnT-150);
  if(y0===null||!after.length)return false;
  return S.flickDir==='up'?y0-Math.min(...after.map(s=>s.y))>=amp:Math.max(...after.map(s=>Math.abs(s.y-y0)))>=amp}
+/* Recherche de secours (critère affaibli) : visée d'au moins 1 s puis laser invisible 1 s sans secousse
+   reconnue. Dans l'historique, on cherche le moment où le point a quitté son niveau de visée ; s'il est ensuite
+   monté d'au moins la moitié de l'amplitude réglée, c'est un tir, placé juste avant ce moment.
+   Fonction pure (pts = positions détectées {t,x,y}), testée hors ligne sur les enregistrements. */
+function weakFlick(pts,tLast,amp,dir){
+ const b=pts.filter(s=>s.t>=tLast-1000&&s.t<=tLast-300).map(s=>s.y).sort((a,c)=>a-c);if(b.length<5)return null;
+ const y0=b[b.length>>1],tol=Math.max(amp/4,3),dv=s=>dir==='up'?y0-s.y:Math.abs(s.y-y0);
+ const after=pts.filter(s=>s.t>tLast-400);let t0=null;
+ for(let i=pts.length-1;i>=0;i--){if(pts[i].t>tLast)continue;if(dv(pts[i])<=tol){t0=pts[i].t;break}}
+ if(t0===null)return null;
+ const mv=Math.max(...after.filter(s=>s.t>t0).map(dv),-1e9);
+ return mv>=amp/2?t0:null}
 /* Début de la secousse : en remontant le temps depuis la dernière position sur la cible, on saute les
    positions déjà écartées du niveau de visée (de plus d'un quart de l'amplitude) ; la meilleure position
    est cherchée avant ce moment, pour ne pas retenir un point traversé pendant la secousse. */
@@ -813,7 +826,14 @@ function frame(now){
  if(on)lastAny=now;
  if(onT){if(ep===null)ep=now;lastOnT=now}
  if(ep!==null&&now>=pauseUntil){const fl=S.trigger==='flick',offFor=fl?now-lastOnT:now-lastAny;
-  if(offFor>=S.conf*1000){if(lastOnT-ep>=300&&(fl?flickOK():lastAny-lastOnT<=300))fire(fl?flickStart():lastOnT-80);ep=null}}
+  if(offFor>=S.conf*1000){
+   if(lastOnT-ep<300)ep=null;
+   else if(!fl){if(lastAny-lastOnT<=300)fire(lastOnT-80);ep=null}
+   else if(flickOK()){fire(flickStart());ep=null}
+   else if(lastOnT-ep>=1000){ // recherche de secours, une fois le laser invisible depuis S.conf
+    if(now-lastAny>=S.conf*1000){const t0=weakFlick(samples.filter(s=>s.on),lastOnT,S.flick*200/S.size,S.flickDir);if(t0!==null)fire(t0);ep=null}
+    else if(now-lastOnT>3500)ep=null} // resté visible hors de la cible : pas un tir
+   else ep=null}}
  dot.style.display=on?'':'none';if(on){dot.setAttribute('cx',x.toFixed(2));dot.setAttribute('cy',y.toFixed(2))}
  const rd=$('#read');
  rd.textContent=on?`x ${x>=0?'+':'−'}${fmt(Math.abs(cm(x)))} cm · y ${y<=0?'+':'−'}${fmt(Math.abs(cm(y)))} cm · zone ${scoreOf(Math.hypot(x,y))||'hors cible'}`:'Laser éteint';
