@@ -219,6 +219,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <li>Dans « Source du point », choisissez la caméra. La page doit être ouverte depuis son adresse web en HTTPS (la caméra est bloquée dans l’aperçu claude.ai).</li>
   <li>Fixez le téléphone sur un pied, face à la cible ou à côté du tireur. Avec un iPhone Pro, le téléobjectif est choisi automatiquement ; sinon le téléphone peut être placé plus près, même en biais.</li>
   <li>Éclairez la cible. Touchez-la sur l’image pour la centrer, agrandissez avec <b>Zoom +</b> jusqu’à ce qu’elle remplisse environ la moitié de l’image (entière, avec un peu de mur autour), puis touchez <b>Calibration auto</b> : le site reconnaît le disque crème, la croix et le bord de la cible.</li>
+  <li>Si l’image est sombre et que le navigateur permet de piloter la lampe du téléphone, elle s’allume le temps de la calibration puis s’éteint. Elle n’éclaire utilement qu’à 2 ou 3 m : à 10 m, allumez plutôt la lumière de la pièce pour calibrer.</li>
   <li>Si la calibration automatique échoue, touchez <b>Calibrer à la main</b> : touchez le centre de la cible pour l’agrandir, puis les 4 points où la croix coupe le cercle extérieur : en haut, à droite, en bas, à gauche.</li>
   <li>Dans les deux cas, une correction de perspective (homographie) permet de placer le téléphone de biais. Les cercles verts doivent se superposer aux anneaux.</li>
   <li>Éteignez la lumière si vous le souhaitez : la calibration est gardée tant que le téléphone ne bouge pas. Un rond bleu entoure le point laser détecté.</li>
@@ -586,7 +587,24 @@ $('#camStart').onclick=()=>{ensureAudio();camStart()};
 $('#camSel').onchange=e=>camStart(e.target.value,true);
 $('#torch').onchange=e=>{if(cam.track)cam.track.applyConstraints({advanced:[{torch:e.target.checked}]}).catch(()=>{e.target.checked=false})};
 $('#calib').onclick=()=>{if(!cam.stream)return camMsgUpd();clearCalib();cam.step=0;cam.tmp=[];cam.view={cx:vid.videoWidth/2,cy:vid.videoHeight/2,z:1};camMsgUpd()};
-$('#autoCal').onclick=()=>{if(!cam.stream)return camMsgUpd();clearCalib();cam.step=-1;try{autoCalib()}catch(e){console.error(e);camMsg('Calibration automatique impossible ('+e.message+').')}};
+// luminosité moyenne de la vue affichée (0–255), sur une petite vignette
+function viewLum(){if(!cam.src)return 255;const c=document.createElement('canvas');c.width=64;c.height=48;const x=c.getContext('2d',{willReadFrequently:true});
+ x.drawImage(vid,cam.src.sx,cam.src.sy,cam.src.sw,cam.src.sh,0,0,64,48);const d=x.getImageData(0,0,64,48).data;let t=0;for(let j=0;j<d.length;j+=4)t+=d[j]+d[j+1]+d[j+2];return t/(d.length/4)/3}
+const setTorch=on=>cam.track?cam.track.applyConstraints({advanced:[{torch:on}]}).then(()=>true,()=>false):Promise.resolve(false);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let calBusy=false;
+$('#autoCal').onclick=async()=>{
+ if(!cam.stream)return camMsgUpd();if(calBusy)return;calBusy=true;clearCalib();cam.step=-1;
+ const caps=cam.track.getCapabilities?cam.track.getCapabilities():{},dark=viewLum()<70,wasOn=$('#torch').checked;let lit=false;
+ try{
+  if(dark&&caps.torch&&!wasOn){camMsg('Image sombre : j’allume la lampe le temps de la calibration…');lit=await setTorch(true);if(lit)await wait(900)} // laisse l'exposition se stabiliser
+  let ok=autoCalib();
+  if(!ok&&dark&&!lit)camMsg(caps.torch?'Image trop sombre : cochez « Lampe » ou allumez la lumière, puis recommencez.':'Image trop sombre et lampe non pilotable depuis le navigateur : allumez la lumière, calibrez, puis éteignez.');
+  else if(ok&&lit)camMsg('Calibration automatique faite (lampe allumée puis éteinte) : vérifiez que les cercles verts coïncident avec les anneaux.');
+ }catch(e){console.error(e);camMsg('Calibration automatique impossible ('+e.message+').')}
+ if(lit){await setTorch(false);cam.bg=null} // lampe éteinte : le point laser ressort mieux dans le noir ; on réapprend le fond
+ calBusy=false;
+};
 const zoom=f=>{if(!cam.stream)return;const v=cam.view;v.z=clamp(v.z*f,1,16);if(cam.src){v.cx=cam.src.sx+cam.src.sw/2;v.cy=cam.src.sy+cam.src.sh/2}};
 $('#zIn').onclick=()=>zoom(1.5);$('#zOut').onclick=()=>zoom(1/1.5);
 $('#bgReset').onclick=()=>{cam.bg=null};
