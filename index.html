@@ -93,7 +93,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.7 · 9 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.8 · 10 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -385,7 +385,7 @@ function direction(x,y,mode){const a=angle(x,y);if(mode==='short')return SHORT[M
  return mode==='words'?WORDS[Math.round(a/45)%8]:''}
 function phrase(s){if(s.score===6)return '6, centre !';const dir=direction(s.x,s.y,S.dir),head=s.score?String(s.score):'Hors cible';return dir?`${head}, ${dir}`:head}
 
-const samples=[];let lastOnT=0,lastAny=0,ep=null,wasOnP=false;
+const samples=[];let lastOnT=0,lastAny=0,lastObs=-1,ep=null,wasOnP=false;
 function fire(end){
  const W=S.win*1000;let c=samples.filter(s=>s.on&&s.t<=end&&s.t>=end-W);
  if(!c.length)c=samples.filter(s=>s.on&&s.t<=end).slice(-1);
@@ -809,22 +809,15 @@ function setSource(m){S.source=m;save();const c=m==='camera';
 const updSource=()=>setSource(S.source);
 $('#mouseBtn').onclick=()=>{ensureAudio();if(S.source==='camera')setSource('mouse');else useCamera()};
 
-/* ---------- Boucle ---------- */
-let lastT=performance.now();
-function frame(now){
- const dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepTremor(dt);
- let on,x,y;
- if(S.source==='camera'){on=!!(cam.stream&&cam.H)&&now-cam.lastSeen<S.camHold;x=cam.x;y=cam.y}
- else{on=laserOn();x=ptr.x+tr.x;y=ptr.y+tr.y}
- samples.push({t:now,x,y,on});while(samples.length&&samples[0].t<now-4000)samples.shift();
+/* Règle de tir, appelée à chaque image (aussi rejouée hors ligne par outils/annoter, qui l'extrait d'ici). */
+function shotStep(now,on,x,y,tObs=now){ // tObs : instant de la dernière observation réelle du point (caméra : dernière détection)
+ if(!on||tObs>lastObs){samples.push({t:on?tObs:now,x,y,on});lastObs=tObs}while(samples.length&&samples[0].t<now-4000)samples.shift();
  /* Règle de tir : un épisode commence quand le point vise la cible. Il se termine quand le laser est éteint
     (mode extinction) ou éteint/hors cible (mode secousse) depuis S.conf secondes. Le tir est alors validé
     si la visée a duré au moins 300 ms (et, en mode secousse, si une secousse a eu lieu juste avant). */
- // laser revenu après une annonce : les bips reprennent tout de suite (la voix finit par-dessus)
- if(on&&now<pauseUntil&&now-pauseT>400&&!wasOnP)pauseUntil=0;wasOnP=on;
  const onT=on&&Math.hypot(x,y)<=R[0]*1.15;
- if(on)lastAny=now;
- if(onT){if(ep===null)ep=now;lastOnT=now}
+ if(on)lastAny=tObs;
+ if(onT){if(ep===null)ep=tObs;lastOnT=tObs}
  if(ep!==null&&now>=pauseUntil){const fl=S.trigger==='flick',offFor=fl?now-lastOnT:now-lastAny;
   if(offFor>=S.conf*1000){
    if(lastOnT-ep<300)ep=null;
@@ -834,6 +827,19 @@ function frame(now){
     if(now-lastAny>=S.conf*1000){const t0=weakFlick(samples.filter(s=>s.on),lastOnT,S.flick*200/S.size,S.flickDir);if(t0!==null)fire(t0);ep=null}
     else if(now-lastOnT>3500)ep=null} // resté visible hors de la cible : pas un tir
    else ep=null}}
+}
+/*FIN-TIR*/
+
+/* ---------- Boucle ---------- */
+let lastT=performance.now();
+function frame(now){
+ const dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepTremor(dt);
+ let on,x,y;
+ if(S.source==='camera'){on=!!(cam.stream&&cam.H)&&now-cam.lastSeen<S.camHold;x=cam.x;y=cam.y}
+ else{on=laserOn();x=ptr.x+tr.x;y=ptr.y+tr.y}
+ // laser revenu après une annonce : les bips reprennent tout de suite (la voix finit par-dessus)
+ if(on&&now<pauseUntil&&now-pauseT>400&&!wasOnP)pauseUntil=0;wasOnP=on;
+ shotStep(now,on,x,y,S.source==='camera'?cam.lastSeen:now);
  dot.style.display=on?'':'none';if(on){dot.setAttribute('cx',x.toFixed(2));dot.setAttribute('cy',y.toFixed(2))}
  const rd=$('#read');
  rd.textContent=on?`x ${x>=0?'+':'−'}${fmt(Math.abs(cm(x)))} cm · y ${y<=0?'+':'−'}${fmt(Math.abs(cm(y)))} cm · zone ${scoreOf(Math.hypot(x,y))||'hors cible'}`:'Laser éteint';
