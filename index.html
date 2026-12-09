@@ -153,8 +153,9 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
  </section>
 </main>
 <nav class="band links">
- <a class="btn" href="#reglages">Réglages avancés</a><a class="btn" href="#aide">Aide</a><button id="mouseBtn">Mode souris</button><button id="start">Activer le son</button>
+ <a class="btn" href="#reglages">Réglages avancés</a><a class="btn" href="#aide">Aide</a><button id="mouseBtn">Mode souris</button><button id="start">Activer le son</button><button id="recBtn" hidden>Enregistrer une vidéo</button>
 </nav>
+<div class="band btns" id="recOut" style="padding-top:0"></div>
 <p class="band note">Ne visez jamais une personne ou un animal : voir les <a href="#aide">consignes de sécurité laser</a>. Site réalisé par Claude (IA d’Anthropic) sous la supervision de J.M. Mirebeau.</p>
 <video id="vid" playsinline muted autoplay></video>
 </div>
@@ -195,8 +196,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
    <label>Seuil de détection (plus bas = plus sensible) <output data-o="camThr"></output><input type="range" data-k="camThr" min="20" max="250" step="5"></label>
    <label>Tolérance aux trous de détection <output data-o="camHold"></output><input type="range" data-k="camHold" min="40" max="400" step="20"></label>
    <div class="btns" style="margin-top:12px"><button id="bgReset">Réinitialiser le fond</button></div>
-   <div class="btns" style="margin-top:8px"><button id="recBtn">Enregistrer (débogage)</button><label class="btn" style="cursor:pointer">Ouvrir une vidéo…<input type="file" id="vidFile" accept="video/*" hidden></label></div>
-   <div class="btns" id="recOut" style="margin-top:8px"></div>
+   <div class="btns" style="margin-top:8px"><label class="btn" style="cursor:pointer">Ouvrir une vidéo…<input type="file" id="vidFile" accept="video/*" hidden></label></div>
    <p id="camInfo" class="keys"></p>
   </fieldset>
  </div>
@@ -242,7 +242,8 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <li>Si la cible n’est pas trouvée, touchez <b>Calibration manuelle</b> : touchez le centre de la cible pour l’agrandir, puis les 4 points où la croix coupe le cercle extérieur : en haut, à droite, en bas, à gauche.</li>
   <li>Éteignez la lumière si vous le souhaitez : la calibration est gardée tant que le téléphone ne bouge pas. Une vérification automatique a lieu 5 s après la calibration, puis toutes les minutes quand le laser est éteint et la pièce éclairée : elle affine la calibration si elle est proche, et prévient si la cible semble avoir bougé.</li>
   <li>Un point n’est accepté que s’il est très lumineux, rouge, compact, vu sur 3 images de suite au même endroit, et d’abord repéré sur la cible : les reflets autour, la texture du mur et les petits mouvements du téléphone sont ignorés.</li>
-  <li>Dans les <a href="#reglages">réglages avancés</a> : choix de la caméra, lampe, seuil de détection (le baisser si le point n’est pas vu, le monter en cas de fausses détections), « Réinitialiser le fond » après un changement d’éclairage, et pour le débogage « Enregistrer » (vidéo + journal des détections) et « Ouvrir une vidéo… » (rejoue une vidéo comme si c’était la caméra).</li>
+  <li>Dans les <a href="#reglages">réglages avancés</a> : choix de la caméra, lampe, seuil de détection (le baisser si le point n’est pas vu, le monter en cas de fausses détections), « Réinitialiser le fond » après un changement d’éclairage, et « Ouvrir une vidéo… » (rejoue une vidéo comme si c’était la caméra).</li>
+   <li>Pour le débogage, « Enregistrer une vidéo » (en bas de l’accueil) produit la vidéo de la caméra et un journal des détections, à télécharger.</li>
  </ol>
 
  <h3>Les sons</h3>
@@ -333,10 +334,12 @@ function ensureAudio(){
 function beep(t,f,dur,type,v){const o=A.ctx.createOscillator(),g=A.ctx.createGain();o.type=type;o.frequency.value=f;
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.005);g.gain.setValueAtTime(v,t+dur-.015);g.gain.linearRampToValueAtTime(0,t+dur);
  o.connect(g).connect(A.out);o.start(t);o.stop(t+dur+.02)}
-function shotSound(){if(!A)return;const c=A.ctx,n=Math.floor(c.sampleRate*.09),b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);
- for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,4);const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=.8;s.connect(g).connect(A.master);s.start()}
+function shotSound(){if(!A)return;const c=A.ctx,t=c.currentTime+.005,o=c.createOscillator(),g=c.createGain(); // « toc » doux et bref
+ o.type='sine';o.frequency.setValueAtTime(700,t);o.frequency.exponentialRampToValueAtTime(350,t+.06);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.3,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.09);
+ o.connect(g).connect(A.master);o.start(t);o.stop(t+.1)}
 
-let pauseUntil=0,outSince=0,nextOut=0;
+let pauseUntil=0,pauseT=0,outSince=0,nextOut=0;
 function guide(on,x,y,now){
  if(!A)return;const t=A.ctx.currentTime,set=(p,v,tc)=>p.setTargetAtTime(v,t,tc||.02);
  const silent=!on||now<pauseUntil,d=Math.hypot(x,y);
@@ -368,7 +371,7 @@ function speak(txt,cb){
  let done=false;const fin=()=>{if(!done){done=true;cb&&cb()}};
  if(!('speechSynthesis' in window)){setTimeout(fin,1200);return}
  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='fr-FR';if(voice)u.voice=voice;u.rate=S.rate;
- u.onend=fin;u.onerror=fin;setTimeout(fin,7000);speechSynthesis.speak(u);
+ u.onend=fin;u.onerror=fin;setTimeout(fin,(900+75*txt.length)/S.rate);speechSynthesis.speak(u);
 }
 
 /* ---------- Tirs ---------- */
@@ -380,7 +383,7 @@ function direction(x,y,mode){const a=angle(x,y);if(mode==='short')return SHORT[M
  return mode==='words'?WORDS[Math.round(a/45)%8]:''}
 function phrase(s){if(s.score===6)return '6, centre !';const dir=direction(s.x,s.y,S.dir),head=s.score?String(s.score):'Hors cible';return dir?`${head}, ${dir}`:head}
 
-const samples=[];let lastOnT=0,lastAny=0,ep=null;
+const samples=[];let lastOnT=0,lastAny=0,ep=null,wasOnP=false;
 function fire(end){
  const W=S.win*1000;let c=samples.filter(s=>s.on&&s.t<=end&&s.t>=end-W);
  if(!c.length)c=samples.filter(s=>s.on&&s.t<=end).slice(-1);
@@ -391,7 +394,7 @@ function fire(end){
 function manualFire(){if(!fire(performance.now())&&ptr.known)record(ptr.x+tr.x,ptr.y+tr.y)}
 function record(x,y){ep=null;
  const s={x,y,score:scoreOf(Math.hypot(x,y)),t:Date.now()};shots.push(s);save();render();
- shotSound();pauseUntil=Infinity;
+ shotSound();pauseUntil=Infinity;pauseT=performance.now();
  setTimeout(()=>speak(phrase(s),()=>{pauseUntil=performance.now()+250}),150);
 }
 // secousse : le point est monté (ou a bougé) d'au moins l'amplitude réglée juste avant de disparaître ou de sortir
@@ -529,11 +532,13 @@ function autoCalib(dry,srcIn){
 const calibKey='cibleSonore.calib';
 const saveCalib=()=>{try{localStorage.setItem(calibKey,JSON.stringify({pts:cam.pts,w:vid.videoWidth,h:vid.videoHeight,dev:cam.dev,view:cam.view}))}catch(e){}};
 
-/* Détecteur du point laser (fonction pure, testée hors ligne sur une vidéo réelle).
-   Un candidat doit : 1) dépasser nettement le fond (seuil réglable, et 12× le bruit moyen de l'image),
-   2) être presque saturé en rouge, 3) être compact (la moitié au moins des pixels forts autour du pic).
-   Acquisition : 3 images d'affilée au même endroit. Ensuite, le suivi accepte un point plus faible
-   près de la dernière position (le point ressort moins sur le rouge de la cible). */
+/* Zones de la cible (unités cible) : 0 dehors, 1 normal, 2 chiffres 1–5 / logo / mentions (accroche durcie),
+   3 le « 6 » du centre (accroche un peu plus lente seulement). */
+function acqZone(u,v){if(Math.abs(u)>100||Math.abs(v)>100)return 0;
+ if(Math.abs(u)<=8&&v>=-89&&v<=-11)return 2;
+ if(u<=-28&&v>=58)return 2; if(u>=80&&v>=40)return 2;
+ if(Math.abs(u)<=6&&Math.abs(v)<=6)return 3;
+ return 1}
 /* Détecteur du point laser (fonction pure, validée hors ligne sur des enregistrements réels).
    Candidat : nettement au-dessus du fond (seuil, et 12× le bruit moyen), presque saturé en rouge, compact
    (dans une fenêtre locale). Accroche : 3 images d'affilée au même endroit, et seulement sur la cible
@@ -550,18 +555,21 @@ function detect(cur,bg,red,pw,ph,st,thr,acq){
   return{mx,my,maxD,conc:tot?near/tot:0,rp}};
  const strong=c=>c.maxD>=Math.max(thr,12*mean)&&c.rp>=225&&c.conc>=.5;
  const weak=c=>c.maxD>=Math.max(.5*thr,8*mean,.33*(st.lvl||0))&&c.rp>=225&&c.conc>=.4; // au moins 1/3 de l'intensité récente : écarte les résidus du fond
- let c=null,cand=false;
+ let c=null,cand=false;const zoneAt=c=>acq?acq[c.my*pw+c.mx]:1;
  if(st.trk){let m=-1,mi=-1;const x0=Math.max(0,st.px-R2),x1=Math.min(pw-1,st.px+R2),y0=Math.max(0,st.py-R2),y1=Math.min(ph-1,st.py+R2);
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*pw+x,v=cur[i]-bg[i];if(v>m){m=v;mi=i}}
   if(mi>=0){c=evalAt(mi,m);cand=strong(c)||weak(c)}}
- if(!cand&&gi>=0){c=evalAt(gi,gm);cand=strong(c)}
+ if(!cand&&gi>=0){c=evalAt(gi,gm);cand=strong(c);if(cand&&!st.trk){const z=zoneAt(c);st.hard=z===2?2:z===3?1:0;if(st.hard===2&&c.maxD<1.5*thr)cand=false}}
  if(!c)c={mx:0,my:0,maxD:0,conc:0,rp:0};
  const dist=Math.hypot(c.mx-st.px,c.my-st.py);
  st.run=cand?(st.run>0&&dist<=40?st.run+1:1):0;
  if(cand){st.px=c.mx;st.py=c.my}
- const det=cand&&(st.trk||st.run>=3);
+ // point parfaitement immobile pendant ~1,5 s : reflet ou chiffre, pas une main
+ if(cand&&Math.abs(c.mx-(st.ax??-99))<=1&&Math.abs(c.my-(st.ay??-99))<=1)st.still=(st.still||0)+1;else{st.still=0;st.ax=c.mx;st.ay=c.my}
+ const ghost=cand&&st.still>45;if(ghost)cand=false;
+ const det=cand&&(st.trk||st.run>=(st.hard?6:3));
  if(det){st.trk=true;st.miss=0;st.lvl=st.lvl?.8*st.lvl+.2*c.maxD:c.maxD}else if(++st.miss>8){st.trk=false;st.lvl=0}
- return{det,mx:c.mx,my:c.my,maxD:c.maxD,mean,conc:c.conc,rp:c.rp};
+ return{det,ghost,mx:c.mx,my:c.my,maxD:c.maxD,mean,conc:c.conc,rp:c.rp};
 }
 /*FIN-DETECT*/
 const dst={trk:false,miss:99,run:0,px:-999,py:-999};
@@ -577,7 +585,7 @@ function process(now){
  const cur=cam.cur,red=cam.red;for(let i=0,j=0;i<n;i++,j+=4){cur[i]=d[j]+.5*(d[j+1]+d[j+2]);red[i]=d[j]} // rouge + luminosité
  if(!cam.bg){cam.bg=Float32Array.from(cur);cam.det=false;dst.trk=false;dst.run=0;return}
  cam.lastD=d;
- if(cam.H&&!cam.acq){const A2=new Uint8Array(n);for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){const[u,v]=hApply(cam.H,roi.x+(x+.5)/sc,roi.y+(y+.5)/sc);A2[y*pw+x]=Math.abs(u)<=100&&Math.abs(v)<=100?1:0}cam.acq=A2}
+ if(cam.H&&!cam.acq){const A2=new Uint8Array(n);for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){const[u,v]=hApply(cam.H,roi.x+(x+.5)/sc,roi.y+(y+.5)/sc);A2[y*pw+x]=acqZone(u,v)}cam.acq=A2}
  const bg=cam.bg,o=detect(cur,bg,red,pw,ph,dst,S.camThr,cam.H?cam.acq:null),{det,mx,my}=o,r=6;
  cam.maxD=o.maxD;cam.dbg=o;
  if(det){ // barycentre des pixels nettement au-dessus du fond, autour du maximum
@@ -590,7 +598,7 @@ function process(now){
  cam.det=det;
  if(rec.on)rec.log.push([Math.round(now-rec.t0),det?1:0,+cam.vx.toFixed(1),+cam.vy.toFixed(1),+cam.x.toFixed(2),+cam.y.toFixed(2),Math.round(o.maxD),+o.mean.toFixed(1),+o.conc.toFixed(2),o.rp]);
  // mise à jour lente du fond, sauf autour du point laser
- for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){if(det&&Math.abs(x-mx)<=2*r&&Math.abs(y-my)<=2*r)continue;const i=y*pw+x;bg[i]+=.05*(cur[i]-bg[i])}
+ for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){if(det&&Math.abs(x-mx)<=2*r&&Math.abs(y-my)<=2*r)continue;const i=y*pw+x;bg[i]+=(o.ghost&&Math.abs(x-mx)<=2*r&&Math.abs(y-my)<=2*r?.3:.05)*(cur[i]-bg[i])}
 }
 
 function drawPrev(){
@@ -739,7 +747,7 @@ function recheck(now){
 /* Enregistrement de débogage : vidéo brute de la caméra + journal des détections (JSON) */
 const rec={on:false,t0:0,wall:0,log:[],mr:null,chunks:[]};
 const pad=v=>String(v).padStart(2,'0');
-function stopRec(){rec.on=false;try{rec.mr.stop()}catch(e){}$('#recBtn').textContent='Enregistrer (débogage)';camMsg('Enregistrement terminé : téléchargez la vidéo et le journal ci-dessous.')}
+function stopRec(){rec.on=false;try{rec.mr.stop()}catch(e){}$('#recBtn').textContent='Enregistrer une vidéo';camMsg('Enregistrement terminé : téléchargez la vidéo et le journal en bas de la page.')}
 $('#recBtn').onclick=()=>{
  if(rec.on)return stopRec();
  if(!cam.stream||!cam.track)return camMsg('Démarrez la caméra (on ne peut pas enregistrer une vidéo ouverte depuis un fichier).');
@@ -757,7 +765,7 @@ $('#recBtn').onclick=()=>{
   $('#recOut').innerHTML=`<a class="btn" href="${URL.createObjectURL(vb)}" download="cible-${stamp}.${ext}">Télécharger la vidéo</a> <a class="btn" href="${URL.createObjectURL(jb)}" download="cible-${stamp}.json">Télécharger le journal</a>`;
  };
  rec.t0=performance.now();rec.wall=Date.now();rec.on=true;rec.mr.start(1000);
- $('#recBtn').textContent='Arrêter l’enregistrement';camMsg('Enregistrement en cours…');
+ $('#recBtn').textContent='Arrêter la vidéo';camMsg('Enregistrement en cours…');
 };
 const zoom=f=>{if(!cam.stream)return;const v=cam.view;v.z=clamp(v.z*f,1,16);if(cam.src){v.cx=cam.src.sx+cam.src.sw/2;v.cy=cam.src.sy+cam.src.sh/2}};
 $('#zIn').onclick=()=>zoom(1.5);$('#zOut').onclick=()=>zoom(1/1.5);
@@ -773,7 +781,7 @@ cv.addEventListener('pointerdown',e=>{
 async function useCamera(){const ok=await camStart();setSource(ok?'camera':'mouse');if(!ok)camMsg('Caméra refusée ou indisponible : mode souris. Touchez « Calibration » pour réessayer.');return ok}
 function setSource(m){S.source=m;save();const c=m==='camera';
  if(!c){camStop();cam.cal=false;updCalUI()}
- $('#camView').hidden=!c;$('#fig').hidden=c;$('#bBlind').hidden=c;$('#keysHint').hidden=c;$('#mouseBtn').textContent=c?'Mode souris':'Mode caméra';
+ $('#camView').hidden=!c;$('#fig').hidden=c;$('#bBlind').hidden=c;$('#keysHint').hidden=c;$('#recBtn').hidden=!c;$('#mouseBtn').textContent=c?'Mode souris':'Mode caméra';
  $('#hint').textContent=c?'Visez la cible avec le pointeur laser et guidez-vous à l’oreille. '+(S.trigger==='flick'?'Pour tirer : secousse vers le haut, puis laser éteint ou hors de la cible.':'Pour tirer : éteignez le laser ; le tir est validé au bout d’une seconde.')
   :S.laser==='hold'?'Mode souris : maintenez le clic (ou Espace) pour allumer le laser, guidez-vous à l’oreille, relâchez pour tirer.':'Mode souris : le laser suit la souris sur la cible. Tirez avec la touche Entrée.';
  if(!c)$('#camMsg').textContent='';else camMsgUpd()}
@@ -791,6 +799,8 @@ function frame(now){
  /* Règle de tir : un épisode commence quand le point vise la cible. Il se termine quand le laser est éteint
     (mode extinction) ou éteint/hors cible (mode secousse) depuis S.conf secondes. Le tir est alors validé
     si la visée a duré au moins 300 ms (et, en mode secousse, si une secousse a eu lieu juste avant). */
+ // laser revenu après une annonce : les bips reprennent tout de suite (la voix finit par-dessus)
+ if(on&&now<pauseUntil&&now-pauseT>400&&!wasOnP)pauseUntil=0;wasOnP=on;
  const onT=on&&Math.hypot(x,y)<=R[0]*1.15;
  if(on)lastAny=now;
  if(onT){if(ep===null)ep=now;lastOnT=now}
@@ -826,7 +836,7 @@ function recap(){
  if(Math.abs(my)>=.3)p.push(`${u(my)} ${my>0?'en haut':'en bas'}`);
  return t+(p.length?` Point moyen : ${p.join(' et ')}.`:' Groupement bien centré.');
 }
-const say=t=>{pauseUntil=Infinity;speak(t,()=>{pauseUntil=performance.now()+250})};
+const say=t=>{pauseUntil=Infinity;pauseT=performance.now();speak(t,()=>{pauseUntil=performance.now()+250})};
 const actions={
  recap:()=>say(recap()),
  last:()=>{const L=shots[shots.length-1];say(L?phrase(L):'Aucun tir.')},
