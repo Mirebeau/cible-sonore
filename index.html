@@ -94,7 +94,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.12 · 10 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.13 · 10 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -245,7 +245,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <li>Éteignez la lumière si vous le souhaitez : la calibration est gardée tant que le téléphone ne bouge pas. Une vérification automatique a lieu 5 s après la calibration, puis toutes les minutes quand le laser est éteint et la pièce éclairée : elle affine la calibration si elle est proche, et prévient si la cible semble avoir bougé.</li>
   <li>Un point n’est accepté que s’il est très lumineux, rouge, compact, vu sur 3 images de suite au même endroit, et d’abord repéré sur la cible : les reflets autour, la texture du mur et les petits mouvements du téléphone sont ignorés.</li>
   <li>Dans les <a href="#reglages">réglages avancés</a> : choix de la caméra, lampe, seuil de détection (le baisser si le point n’est pas vu, le monter en cas de fausses détections), « Réinitialiser le fond » après un changement d’éclairage, et « Ouvrir une vidéo… » (rejoue une vidéo comme si c’était la caméra).</li>
-   <li>Pour le débogage, « Enregistrer une vidéo » (en bas de l’accueil) remonte la page, attend 5 secondes (bips), puis enregistre la vidéo de la caméra et un journal des détections. Sous la vidéo : ⏹ pour arrêter, puis ⬇ pour télécharger la vidéo et le journal.</li>
+   <li>Pour le débogage, « Enregistrer une vidéo » (en bas de l’accueil) remonte la page, attend 5 secondes (bips), puis enregistre la vidéo de la caméra et un journal des détections. Sous la vidéo : ⏹ pour arrêter, puis ⬇ pour télécharger la vidéo. En MP4 (iPhone), le journal est inclus dans le fichier vidéo ; il est aussi proposé à part, en secours. Enregistrez la vidéo dans « Fichiers » (l’app Photos peut retirer le journal).</li>
  </ol>
 
  <h3>Les sons</h3>
@@ -789,6 +789,9 @@ function stopRec(){
  rec.on=false;clearInterval(rec.tick);try{rec.mr.stop()}catch(e){}$('#recBtn').textContent='Enregistrer une vidéo';
  $('#recStop').hidden=true;$('#recState').textContent='Enregistrement terminé :'}
 $('#recStop').onclick=()=>stopRec();
+// boîte MP4 « uuid » : taille (4 octets) + 'uuid' + identifiant de 16 octets « CibleSonoreJSON1 » + journal JSON (UTF-8)
+function mp4Box(txt){const body=new TextEncoder().encode(txt),id=new TextEncoder().encode('CibleSonoreJSON1'),b=new Uint8Array(24+body.length),dv=new DataView(b.buffer);
+ dv.setUint32(0,b.length);b.set(new TextEncoder().encode('uuid'),4);b.set(id,8);b.set(body,24);return b}
 const fmtDur=ms=>{const t=Math.floor(ms/1000);return Math.floor(t/60)+':'+pad(t%60)};
 $('#recBtn').onclick=()=>{
  if(rec.on||rec.wait)return stopRec();
@@ -815,7 +818,10 @@ function startRec(){
   const meta={debut:stamp,video:[vid.videoWidth,vid.videoHeight],roi:cam.roi,calibration:cam.pts,reglages:S,
    colonnes:['t_ms','detecte','vx','vy','x_cible','y_cible','signal','bruit','compacite','rouge'],journal:rec.log};
   const jb=new Blob([JSON.stringify(meta)],{type:'application/json'});
-  $('#recOut').innerHTML=`<a class="btn" href="${URL.createObjectURL(vb)}" download="cible-${stamp}.${ext}">⬇︎ Vidéo</a><a class="btn" href="${URL.createObjectURL(jb)}" download="cible-${stamp}.json">⬇︎ Journal (JSON)</a>`;
+  // MP4 : le journal est ajouté à la fin du fichier dans une boîte « uuid » (ignorée par les lecteurs) → un seul fichier.
+  // Le JSON séparé reste proposé en secours (et seul format possible pour le WebM).
+  const one=ext==='mp4'?new Blob([vb,mp4Box(JSON.stringify(meta))],{type:vb.type}):vb;
+  $('#recOut').innerHTML=`<a class="btn" href="${URL.createObjectURL(one)}" download="cible-${stamp}.${ext}">⬇︎ Vidéo${ext==='mp4'?' (journal inclus)':''}</a><a class="btn" href="${URL.createObjectURL(jb)}" download="cible-${stamp}.json">⬇︎ Journal${ext==='mp4'?' (secours)':' (JSON)'}</a>`;
  };
  rec.t0=performance.now();rec.wall=Date.now();rec.on=true;rec.mr.start(1000);
  if(A)beep(A.ctx.currentTime+.01,990,.12,'sine',.35);
