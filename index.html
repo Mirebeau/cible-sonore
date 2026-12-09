@@ -93,7 +93,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.8 · 10 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.9 · 10 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -387,8 +387,11 @@ function phrase(s){if(s.score===6)return '6, centre !';const dir=direction(s.x,s
 
 const samples=[];let lastOnT=0,lastAny=0,lastObs=-1,ep=null,wasOnP=false;
 function fire(end){
- const W=S.win*1000;let c=samples.filter(s=>s.on&&s.t<=end&&s.t>=end-W);
- if(!c.length)c=samples.filter(s=>s.on&&s.t<=end).slice(-1);
+ const W=S.win*1000,on=samples.filter(s=>s.on),near=(a,b)=>b&&Math.hypot(a.x-b.x,a.y-b.y)<=10;
+ // positions isolées écartées (ni la précédente ni la suivante à moins de 10 unités, 7,5 mm) : faux point d'une image
+ let c=on.filter((s,i)=>s.t<=end&&s.t>=end-W&&(near(s,on[i-1])||near(s,on[i+1])));
+ if(!c.length)c=on.filter(s=>s.t<=end&&s.t>=end-W);
+ if(!c.length)c=on.filter(s=>s.t<=end).slice(-1);
  if(!c.length)return false;
  const best=c.reduce((a,s)=>Math.hypot(s.x,s.y)<Math.hypot(a.x,a.y)?s:a);
  record(best.x,best.y);return true;
