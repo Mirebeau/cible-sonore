@@ -94,7 +94,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.13 · 10 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.14 · 10 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -262,7 +262,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <li><b>Extinction du laser</b> (par défaut) : éteignez le laser pour tirer. Le tir est validé quand le laser est resté éteint 1 seconde (durée réglable) : un trou de détection bref n’est donc pas pris pour un tir.</li>
   <li><b>Secousse</b> : donnez un petit coup rapide vers le haut (3 cm sur la cible par défaut), puis éteignez le laser ou laissez-le hors de la cible pendant 1 seconde (0,5 s suffit si la secousse a été nettement reconnue).</li>
   <li>Si la secousse a été trop rapide pour être bien vue (le point disparaît d’un coup), après au moins 1 s de visée puis 1 s de laser invisible, le site réexamine les dernières positions avec un critère assoupli et place le tir juste avant le début du mouvement.</li>
-  <li>Il faut avoir visé la cible au moins 0,3 s. Le tir retient la meilleure position du point pendant la fenêtre réglable précédant la fin de la visée (0,5 s par défaut), en écartant les faux points d’une seule image ; en mode secousse, la fenêtre s’arrête au début du mouvement. La touche Entrée tire immédiatement (mode souris).</li>
+  <li>Il faut avoir visé la cible au moins 0,3 s. Le tir retient la meilleure position du point pendant la fenêtre réglable précédant la fin de la visée (0,3 s par défaut), en écartant les faux points d’une seule image ; en mode secousse, la fenêtre s’arrête au début du mouvement. La touche Entrée tire immédiatement (mode souris).</li>
   <li>La voix donne le score et la direction de l’écart, en heures (« 4, à 2 heures ») ou en mots (« 4, haut-droite ») : le choix se fait sur la page d’accueil. Le récapitulatif indique aussi le point moyen des impacts, utile pour corriger un défaut de visée régulier.</li>
  </ul>
 
@@ -290,10 +290,11 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 const R=[90.1,73.8,58.2,42.3,26.4,9.9]; // rayons des anneaux 1..6 (demi-côté de la cible = 100)
 const $=s=>document.querySelector(s);
 const svg=$('#target'),fig=$('#fig'),dot=$('#dot');
-const DEF={mode:'dist',tempo:'mono',slow:0.3,fast:0.08,invert:false,stereo:true,center:'56',vol:0.7,laser:'hold',trigger:'off',win:0.5,flick:3,flickDir:'up',tremor:0.3,dir:'clock',rate:1.1,size:15,source:'mouse',camThr:80,camHold:200,outVoice:true,conf:1,v:2};
+const DEF={mode:'dist',tempo:'mono',slow:0.3,fast:0.08,invert:false,stereo:true,center:'56',vol:0.7,laser:'hold',trigger:'off',win:0.3,flick:3,flickDir:'up',tremor:0.3,dir:'clock',rate:1.1,size:15,source:'mouse',camThr:80,camHold:200,outVoice:true,conf:1,v:2};
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 let S={...DEF,...load('cibleSonore.settings',{})};
-if(S.v!==2){Object.assign(S,{camThr:DEF.camThr,camHold:DEF.camHold,flick:DEF.flick,v:2})} // réglages validés sur vidéos réelles
+if(!(S.v>=2)){Object.assign(S,{camThr:DEF.camThr,camHold:DEF.camHold,flick:DEF.flick,v:2})} // réglages validés sur vidéos réelles
+if(!(S.v>=3)){S.win=DEF.win;S.v=3} // v1.14 : fenêtre « meilleur point » ramenée à 0,3 s (0,5 s était trop généreux)
 let shots=load('cibleSonore.shots',[]);
 let archive=load('cibleSonore.archive',[]);
 const save=()=>{try{localStorage.setItem('cibleSonore.settings',JSON.stringify(S));localStorage.setItem('cibleSonore.shots',JSON.stringify(shots));localStorage.setItem('cibleSonore.archive',JSON.stringify(archive.slice(-50)))}catch(e){}};
