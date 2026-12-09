@@ -93,7 +93,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.3 · 9 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.4 · 9 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -259,7 +259,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
  <ul>
   <li><b>Extinction du laser</b> (par défaut) : éteignez le laser pour tirer. Le tir est validé quand le laser est resté éteint 1 seconde (durée réglable) : un trou de détection bref n’est donc pas pris pour un tir.</li>
   <li><b>Secousse</b> : donnez un petit coup rapide vers le haut (3 cm sur la cible par défaut), puis éteignez le laser ou laissez-le hors de la cible pendant 1 seconde.</li>
-  <li>Il faut avoir visé la cible au moins 0,3 s. Le tir retient la meilleure position du point pendant la fenêtre réglable précédant la fin de la visée (0,5 s par défaut). La touche Entrée tire immédiatement (mode souris).</li>
+  <li>Il faut avoir visé la cible au moins 0,3 s. Le tir retient la meilleure position du point pendant la fenêtre réglable précédant la fin de la visée (0,5 s par défaut) ; en mode secousse, la fenêtre s’arrête au début du mouvement. La touche Entrée tire immédiatement (mode souris).</li>
   <li>La voix donne le score et la direction de l’écart, en heures (« 4, à 2 heures ») ou en mots (« 4, haut-droite ») : le choix se fait sur la page d’accueil. Le récapitulatif indique aussi le point moyen des impacts, utile pour corriger un défaut de visée régulier.</li>
  </ul>
 
@@ -398,10 +398,17 @@ function record(x,y){ep=null;
  setTimeout(()=>speak(phrase(s),()=>{pauseUntil=performance.now()+250}),150);
 }
 // secousse : le point est monté (ou a bougé) d'au moins l'amplitude réglée juste avant de disparaître ou de sortir
-function flickOK(){const amp=S.flick*200/S.size;
- const before=samples.filter(s=>s.on&&s.t>=lastOnT-500&&s.t<=lastOnT-150).map(s=>s.y).sort((a,b)=>a-b),after=samples.filter(s=>s.on&&s.t>=lastOnT-150);
- if(!before.length||!after.length)return false;const y0=before[before.length>>1];
+function flickY0(){const b=samples.filter(s=>s.on&&s.t>=lastOnT-500&&s.t<=lastOnT-150).map(s=>s.y).sort((a,b)=>a-b);return b.length?b[b.length>>1]:null}
+function flickOK(){const amp=S.flick*200/S.size,y0=flickY0(),after=samples.filter(s=>s.on&&s.t>=lastOnT-150);
+ if(y0===null||!after.length)return false;
  return S.flickDir==='up'?y0-Math.min(...after.map(s=>s.y))>=amp:Math.max(...after.map(s=>Math.abs(s.y-y0)))>=amp}
+/* Début de la secousse : en remontant le temps depuis la dernière position sur la cible, on saute les
+   positions déjà écartées du niveau de visée (de plus d'un quart de l'amplitude) ; la meilleure position
+   est cherchée avant ce moment, pour ne pas retenir un point traversé pendant la secousse. */
+function flickStart(){const y0=flickY0();if(y0===null)return lastOnT-150;const tol=Math.max(S.flick*50/S.size,3);
+ const on=samples.filter(s=>s.on&&s.t<=lastOnT);
+ for(let i=on.length-1;i>=0;i--){const dv=S.flickDir==='up'?y0-on[i].y:Math.abs(on[i].y-y0);if(dv<=tol)return on[i].t}
+ return lastOnT-150}
 
 /* ---------- Caméra : détection du point laser + homographie ---------- */
 const vid=$('#vid'),cv=$('#camCv'),g2=cv.getContext('2d');
@@ -805,7 +812,7 @@ function frame(now){
  if(on)lastAny=now;
  if(onT){if(ep===null)ep=now;lastOnT=now}
  if(ep!==null&&now>=pauseUntil){const fl=S.trigger==='flick',offFor=fl?now-lastOnT:now-lastAny;
-  if(offFor>=S.conf*1000){if(lastOnT-ep>=300&&(fl?flickOK():lastAny-lastOnT<=300))fire(lastOnT-(fl?150:80));ep=null}}
+  if(offFor>=S.conf*1000){if(lastOnT-ep>=300&&(fl?flickOK():lastAny-lastOnT<=300))fire(fl?flickStart():lastOnT-80);ep=null}}
  dot.style.display=on?'':'none';if(on){dot.setAttribute('cx',x.toFixed(2));dot.setAttribute('cy',y.toFixed(2))}
  const rd=$('#read');
  rd.textContent=on?`x ${x>=0?'+':'−'}${fmt(Math.abs(cm(x)))} cm · y ${y<=0?'+':'−'}${fmt(Math.abs(cm(y)))} cm · zone ${scoreOf(Math.hypot(x,y))||'hors cible'}`:'Laser éteint';
