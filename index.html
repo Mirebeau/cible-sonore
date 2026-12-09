@@ -93,7 +93,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.4 · 9 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.5 · 9 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -126,7 +126,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <p id="camMsg" class="camMsg"></p>
   <p id="read">Laser éteint</p>
   <div class="btns ctl">
-   <button id="calBtn" class="primary">Calibration</button>
+   <button id="calBtn" class="primary">Calibration</button><button id="bNew">Nouvelle série</button>
    <button id="calManual" hidden>Calibration manuelle (4 points)</button>
    <button id="zIn" hidden>Zoom +</button><button id="zOut" hidden>Zoom −</button>
    <button id="calCancel" hidden>Annuler</button>
@@ -144,7 +144,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
    <div><b id="sM">–</b><span>Moyenne</span></div><div><b id="sB">–</b><span>Meilleur</span></div>
   </div>
   <div class="btns">
-   <button id="bRecap">Récapitulatif</button><button id="bNew">Nouvelle série</button>
+   <button id="bRecap">Récapitulatif</button>
    <button id="bUndo">Annuler le dernier tir</button><button id="bBlind" aria-pressed="false">Masquer la cible</button>
   </div>
   <div class="hist"><table><thead><tr><th>Tir</th><th class="r">Points</th><th class="r">Écart</th><th>Direction</th></tr></thead><tbody id="hist"></tbody></table></div>
@@ -730,7 +730,7 @@ async function calibrateAt(u,v){
 }
 function startCal(){cam.cal=true;cam.step=-1;cam.view={cx:vid.videoWidth/2,cy:vid.videoHeight/2,z:1};updCalUI();camMsgUpd()}
 function endCal(){cam.cal=false;cam.step=-1;updCalUI();camMsgUpd()}
-function updCalUI(){const c=!!cam.cal;$('#calBtn').hidden=c;$('#calCancel').hidden=!c;$('#calManual').hidden=!c;$('#zIn').hidden=$('#zOut').hidden=!c}
+function updCalUI(){const c=!!cam.cal;$('#calBtn').hidden=c;$('#bNew').hidden=c;$('#calCancel').hidden=!c;$('#calManual').hidden=!c;$('#zIn').hidden=$('#zOut').hidden=!c}
 $('#calBtn').onclick=async()=>{ensureAudio();
  if(S.source!=='camera'||!cam.stream){if(!(await useCamera()))return}
  startCal()};
