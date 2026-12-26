@@ -95,7 +95,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.22 · 26 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.23 · 26 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -158,7 +158,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
  </section>
 </main>
 <nav class="band links">
- <a class="btn" href="#reglages">Réglages avancés</a><a class="btn" href="#aide">Aide</a><button id="mouseBtn">Mode souris</button><button id="start">Activer le son</button><button id="recBtn" hidden>Enregistrer une vidéo</button>
+ <a class="btn" href="#reglages">Réglages avancés</a><a class="btn" href="#aide">Aide</a><button id="mouseBtn">Mode souris</button><button id="start">Activer le son</button>
 </nav>
 <p class="band note" style="text-align:center;margin:0 auto 24px">La caméra et l’écran restent allumés en permanence : pour une longue séance, laissez le téléphone branché.</p>
 <p class="band note">Ne visez jamais une personne ou un animal : voir les <a href="#aide">consignes de sécurité laser</a>. Site réalisé par Claude (IA d’Anthropic) sous la supervision de J.M. Mirebeau.</p>
@@ -169,6 +169,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 <section class="band">
  <p><a class="btn" href="#">← Retour à la cible</a></p>
  <h2 class="big">Réglages avancés</h2>
+ <p class="btns"><button id="bReset">Revenir aux réglages par défaut</button><button id="recBtn" hidden>Enregistrer une vidéo</button></p>
  <div class="settings">
   <fieldset><legend>Guidage sonore</legend>
    <label>Mode<select data-k="mode"><option value="axes">Axes : hauteur du son + rythme des bips</option><option value="dist">Distance : une tonalité, plus aiguë près du centre</option></select></label>
@@ -206,7 +207,6 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   </fieldset>
  </div>
  <p class="note">Sur iPhone, désactivez le mode silencieux : sinon les bips sont muets (la voix, elle, passe). Les réglages et la série en cours sont gardés dans ce navigateur.</p>
- <p><button id="bReset">Revenir aux réglages par défaut</button></p>
  <p><a class="btn" href="#">← Retour à la cible</a></p>
 </section>
 </div>
@@ -248,7 +248,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <li>Éteignez la lumière si vous le souhaitez : la calibration est gardée tant que le téléphone ne bouge pas. Une vérification automatique a lieu 5 s après la calibration, puis toutes les minutes quand le laser est éteint et la pièce éclairée : elle affine la calibration si elle est proche, et prévient si la cible semble avoir bougé.</li>
   <li>Un point n’est accepté que s’il est très lumineux, rouge, compact, vu sur 3 images de suite au même endroit, et d’abord repéré sur la cible : les reflets autour, la texture du mur et les petits mouvements du téléphone sont ignorés.</li>
   <li>Dans les <a href="#reglages">réglages avancés</a> : choix de la caméra, lampe, seuil de détection (le baisser si le point n’est pas vu, le monter en cas de fausses détections), « Réinitialiser le fond » après un changement d’éclairage, et « Ouvrir une vidéo… » (rejoue une vidéo comme si c’était la caméra).</li>
-   <li>Pour le débogage, « Enregistrer une vidéo » (en bas de l’accueil) remonte la page, attend 5 secondes (bips), puis enregistre la vidéo de la caméra et un journal des détections. Sous la vidéo : ⏹ pour arrêter, puis ⬇ pour télécharger la vidéo. En MP4 (iPhone), le journal est inclus dans le fichier vidéo ; il est aussi proposé à part, en secours. Enregistrez la vidéo dans « Fichiers » (l’app Photos peut retirer le journal).</li>
+   <li>Pour le débogage, « Enregistrer une vidéo » (en haut des Réglages avancés) revient à l’accueil, en haut de la page, attend 5 secondes (bips), puis enregistre la vidéo de la caméra et un journal des détections. Sous la vidéo : ⏹ pour arrêter, puis ⬇ pour télécharger la vidéo. En MP4 (iPhone), le journal est inclus dans le fichier vidéo ; il est aussi proposé à part, en secours. Enregistrez la vidéo dans « Fichiers » (l’app Photos peut retirer le journal).</li>
  </ol>
 
  <h3>Les sons</h3>
@@ -828,6 +828,7 @@ function mp4Box(txt){const body=new TextEncoder().encode(txt),id=new TextEncoder
  dv.setUint32(0,b.length);b.set(new TextEncoder().encode('uuid'),4);b.set(id,8);b.set(body,24);return b}
 const fmtDur=ms=>{const t=Math.floor(ms/1000);return Math.floor(t/60)+':'+pad(t%60)};
 $('#recBtn').onclick=()=>{
+ if(location.hash)location.hash=''; // retour à l'accueil (la vidéo et la barre ⏺/⏹ y sont), en haut de page
  if(rec.on||rec.wait)return stopRec();
  if(!cam.stream||!cam.track)return camMsg('Démarrez la caméra (on ne peut pas enregistrer une vidéo ouverte depuis un fichier).');
  if(!window.MediaRecorder)return camMsg('Enregistrement vidéo non disponible dans ce navigateur.');
