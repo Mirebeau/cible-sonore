@@ -95,7 +95,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.24 · 26 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.25 · 26 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -984,7 +984,9 @@ document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{ensureAudio();
  sayBtn(k==='mode'?(S.mode==='dist'?'Mode tonalité.':'Mode hauteur et rythme.'):k==='dir'?(S.dir==='clock'?'Directions en heures.':'Directions en mots.'):(S.trigger==='off'?'Tir en éteignant le laser.':'Tir par secousse vers le haut.'))});
 $('#axBtn').onclick=()=>{ensureAudio();S.axisNotes=!S.axisNotes;save();syncCtl();sayBtn(S.axisNotes?'Notes des axes activées.':'Notes des axes désactivées.')};
 const outFmt={vol:v=>Math.round(v*100)+' %',win:v=>fmt(+v)+' s',flick:v=>fmt(+v)+' cm',rate:v=>fmt(+v)+'×',tremor:v=>fmt(+v)+' cm',slow:v=>fmt(+v,2)+' s',fast:v=>fmt(+v,2)+' s',camThr:v=>String(v),camHold:v=>v+' ms',conf:v=>fmt(+v)+' s'};
-$('#bReset').onclick=()=>{S={...DEF};save();location.reload()};
+// réinitialisation sans recharger la page : un rechargement bloquait la synthèse vocale sur iPhone (plus d'annonce des scores)
+$('#bReset').onclick=()=>{ensureAudio();const keep={source:S.source,v:S.v};Object.assign(S,DEF,keep);save();syncCtl();render();updSource();updStart();
+ if(A)A.master.gain.setTargetAtTime(S.vol,A.ctx.currentTime,.02);say('Réglages par défaut rétablis.')};
 document.querySelectorAll('[data-k]').forEach(el=>{
  const k=el.dataset.k,o=document.querySelector(`[data-o="${k}"]`);
  if(el.type==='checkbox')el.checked=!!S[k];else el.value=S[k];
