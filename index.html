@@ -95,7 +95,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.21 · 26 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.22 · 26 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -230,7 +230,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 
  <h3>Mise en route (mode trackpad)</h3>
  <ol>
-  <li>Cliquez sur <b>Activer le son</b>. Sur iPhone, désactivez le mode silencieux.</li>
+  <li>Cliquez sur <b>Activer le son</b>. Sur iPhone, désactivez le mode silencieux. Ensuite, ce même bouton devient <b>Couper la voix des boutons</b> : il supprime seulement les confirmations vocales des boutons (utile avec VoiceOver) ; le guidage sonore et l’annonce des scores restent actifs.</li>
   <li>Maintenez le clic (ou la touche Espace) : le laser s’allume et les sons commencent.</li>
   <li>Guidez-vous à l’oreille vers le centre, puis relâchez pour tirer.</li>
   <li>Le score est annoncé ; le bouton Récapitulatif (touche R) résume la série.</li>
@@ -294,7 +294,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 const R=[90.1,73.8,58.2,42.3,26.4,9.9]; // rayons des anneaux 1..6 (demi-côté de la cible = 100)
 const $=s=>document.querySelector(s);
 const svg=$('#target'),fig=$('#fig'),dot=$('#dot');
-const DEF={mode:'dist',tempo:'mono',slow:0.3,fast:0.08,invert:false,stereo:true,center:'56',vol:0.7,laser:'hold',trigger:'off',axisNotes:false,win:0.3,flick:3,flickDir:'up',tremor:0.3,dir:'clock',rate:1.1,size:15,source:'mouse',camThr:80,camHold:200,outVoice:true,conf:1,v:2};
+const DEF={mode:'dist',tempo:'mono',slow:0.3,fast:0.08,invert:false,stereo:true,center:'56',vol:0.7,laser:'hold',trigger:'off',axisNotes:false,btnVoice:true,win:0.3,flick:3,flickDir:'up',tremor:0.3,dir:'clock',rate:1.1,size:15,source:'mouse',camThr:80,camHold:200,outVoice:true,conf:1,v:2};
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 let S={...DEF,...load('cibleSonore.settings',{})};
 if(!(S.v>=2)){Object.assign(S,{camThr:DEF.camThr,camHold:DEF.camHold,flick:DEF.flick,v:2})} // réglages validés sur vidéos réelles
@@ -325,7 +325,7 @@ const tr={x:0,y:0};const randn=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.
 function stepTremor(dt){const sig=S.tremor*200/S.size,tau=0.3,k=sig*Math.sqrt(2*dt/tau);tr.x+=-tr.x*dt/tau+k*randn();tr.y+=-tr.y*dt/tau+k*randn()}
 
 /* ---------- Audio ---------- */
-let A=null,muted=false;
+let A=null;
 function ensureAudio(){
  if(A){if(A.ctx.state!=='running')A.ctx.resume();return}
  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
@@ -923,7 +923,7 @@ function frame(now){
  const rd=$('#read');
  rd.textContent=on?`x ${x>=0?'+':'−'}${fmt(Math.abs(cm(x)))} cm · y ${y<=0?'+':'−'}${fmt(Math.abs(cm(y)))} cm · zone ${scoreOf(Math.hypot(x,y))||'hors cible'}`:'Laser éteint';
  if(fig.classList.contains('blind'))rd.textContent=on?'Laser allumé':'Laser éteint';
- guide(on&&!muted,x,y,now);
+ guide(on,x,y,now);
  requestAnimationFrame(frame);
 }
 
@@ -950,16 +950,18 @@ function recap(){
  return t+(p.length?` Point moyen : ${p.join(' et ')}.`:' Groupement bien centré.');
 }
 const say=t=>{pauseUntil=Infinity;pauseT=performance.now();speak(t,()=>{pauseUntil=performance.now()+250})};
+const sayBtn=t=>{if(S.btnVoice)say(t)}; // confirmation vocale d'un bouton (inutile avec VoiceOver, qui les lit déjà)
 const actions={
  recap:()=>say(recap()),
  last:()=>{const L=shots[shots.length-1];say(L?phrase(L):'Aucun tir.')},
- fresh:()=>{if(shots.length)archive.push({date:Date.now(),shots});shots=[];save();render();say('Nouvelle série.')},
- undo:()=>{if(!shots.length)return say('Aucun tir à annuler.');shots.pop();save();render();say('Dernier tir annulé.')},
+ fresh:()=>{if(shots.length)archive.push({date:Date.now(),shots});shots=[];save();render();sayBtn('Nouvelle série.')},
+ undo:()=>{if(!shots.length)return sayBtn('Aucun tir à annuler.');shots.pop();save();render();sayBtn('Dernier tir annulé.')},
  blind:()=>{const b=fig.classList.toggle('blind');$('#bBlind').setAttribute('aria-pressed',b);$('#bBlind').textContent=b?'Montrer la cible':'Masquer la cible'}
 };
 $('#bRecap').onclick=actions.recap;$('#bNew').onclick=actions.fresh;$('#bUndo').onclick=actions.undo;$('#bBlind').onclick=actions.blind;
-function updStart(){$('#start').textContent=!A?'Activer le son':muted?'Réactiver le son':'Couper le son'}
-$('#start').onclick=()=>{if(!A){ensureAudio();say('Cible sonore prête.')}else{muted=!muted;updStart()}};
+// ce bouton ne coupe que la voix des boutons : le guidage sonore et l'annonce des scores restent toujours actifs
+function updStart(){$('#start').textContent=!A?'Activer le son':S.btnVoice?'Couper la voix des boutons':'Rétablir la voix des boutons'}
+$('#start').onclick=()=>{if(!A){ensureAudio();sayBtn('Cible sonore prête.')}else{S.btnVoice=!S.btnVoice;save();updStart();sayBtn('Voix des boutons rétablie.')}};
 
 addEventListener('keydown',e=>{
  if(e.target.matches('input,select,textarea')||e.metaKey||e.ctrlKey||e.altKey||$('#vMain').hidden)return;
@@ -977,8 +979,8 @@ function syncCtl(){document.querySelectorAll('[data-k]').forEach(el=>{const k=el
  document.querySelectorAll('[data-seg]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.seg]===b.dataset.v)));$('#axBtn').setAttribute('aria-pressed',String(!!S.axisNotes))}
 document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{ensureAudio();S[b.dataset.seg]=b.dataset.v;save();syncCtl();render();
  const k=b.dataset.seg;if(k==='trigger')updSource();
- say(k==='mode'?(S.mode==='dist'?'Mode tonalité.':'Mode hauteur et rythme.'):k==='dir'?(S.dir==='clock'?'Directions en heures.':'Directions en mots.'):(S.trigger==='off'?'Tir en éteignant le laser.':'Tir par secousse vers le haut.'))});
-$('#axBtn').onclick=()=>{ensureAudio();S.axisNotes=!S.axisNotes;save();syncCtl();say(S.axisNotes?'Notes des axes activées.':'Notes des axes désactivées.')};
+ sayBtn(k==='mode'?(S.mode==='dist'?'Mode tonalité.':'Mode hauteur et rythme.'):k==='dir'?(S.dir==='clock'?'Directions en heures.':'Directions en mots.'):(S.trigger==='off'?'Tir en éteignant le laser.':'Tir par secousse vers le haut.'))});
+$('#axBtn').onclick=()=>{ensureAudio();S.axisNotes=!S.axisNotes;save();syncCtl();sayBtn(S.axisNotes?'Notes des axes activées.':'Notes des axes désactivées.')};
 const outFmt={vol:v=>Math.round(v*100)+' %',win:v=>fmt(+v)+' s',flick:v=>fmt(+v)+' cm',rate:v=>fmt(+v)+'×',tremor:v=>fmt(+v)+' cm',slow:v=>fmt(+v,2)+' s',fast:v=>fmt(+v,2)+' s',camThr:v=>String(v),camHold:v=>v+' ms',conf:v=>fmt(+v)+' s'};
 $('#bReset').onclick=()=>{S={...DEF};save();location.reload()};
 document.querySelectorAll('[data-k]').forEach(el=>{
