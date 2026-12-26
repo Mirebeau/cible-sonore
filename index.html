@@ -94,7 +94,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.17 · 26 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.18 · 26 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -610,6 +610,17 @@ function detect(cur,bg,red,pw,ph,st,thr,acq){
  if(det){st.trk=true;st.miss=0;st.lvl=st.lvl?.8*st.lvl+.2*c.maxD:c.maxD}else if(++st.miss>8){st.trk=false;st.lvl=0}
  return{det,ghost,mx:c.mx,my:c.my,maxD:c.maxD,mean,conc:c.conc,rp:c.rp};
 }
+/* Garde du centre (zone du 6, rayon 13 unités ≈ 1 cm) : un point n'y est accepté que (1) s'il y arrive continûment
+   (à moins de 15 unités de la dernière position acceptée, vue il y a moins de 0,5 s ; un saut ou une réapparition ailleurs
+   est refusé) et (2) s'il n'y reste pas parfaitement immobile (écart < 0,5 unité sur 0,5 s : reflet, marque fixe). */
+function centreGate(g,det,x,y,t){
+ if(!det)return false;
+ if(Math.hypot(x,y)>13){g.last={x,y,t};g.hist=[];return true}
+ const L=g.last;if(!L||t-L.t>500||Math.hypot(x-L.x,y-L.y)>15){g.hist=[];return false}
+ const h=g.hist||(g.hist=[]);h.push({x,y,t});while(h.length&&h[0].t<t-500)h.shift();
+ if(h.length>=10&&h[h.length-1].t-h[0].t>=400){let mx=0,my=0;for(const p of h){mx+=p.x;my+=p.y}mx/=h.length;my/=h.length;
+  if(Math.max(...h.map(p=>Math.hypot(p.x-mx,p.y-my)))<.5)return false}
+ g.last={x,y,t};return true}
 /*FIN-DETECT*/
 const dst={trk:false,miss:99,run:0,px:-999,py:-999};
 function process(now){
@@ -625,14 +636,16 @@ function process(now){
  if(!cam.bg){cam.bg=Float32Array.from(cur);cam.det=false;dst.trk=false;dst.run=0;return}
  cam.lastD=d;
  if(cam.H&&!cam.acq){const A2=new Uint8Array(n);for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){const[u,v]=hApply(cam.H,roi.x+(x+.5)/sc,roi.y+(y+.5)/sc);A2[y*pw+x]=acqZone(u,v)}cam.acq=A2}
- const bg=cam.bg,o=detect(cur,bg,red,pw,ph,dst,S.camThr,cam.H?cam.acq:null),{det,mx,my}=o,r=6;
+ const bg=cam.bg,o=detect(cur,bg,red,pw,ph,dst,S.camThr,cam.H?cam.acq:null),{mx,my}=o,r=6;
  cam.maxD=o.maxD;cam.dbg=o;
+ let det=o.det;
  if(det){ // barycentre des pixels nettement au-dessus du fond, autour du maximum
   let sw=0,sx=0,sy=0;
   for(let y=Math.max(0,my-r);y<=Math.min(ph-1,my+r);y++)for(let x=Math.max(0,mx-r);x<=Math.min(pw-1,mx+r);x++){
    const v=cur[y*pw+x]-bg[y*pw+x];if(v>o.maxD*.5){sw+=v;sx+=v*x;sy+=v*y}}
-  cam.vx=roi.x+(sx/sw+.5)/sc;cam.vy=roi.y+(sy/sw+.5)/sc;cam.lastSeen=now;
-  if(cam.H)[cam.x,cam.y]=hApply(cam.H,cam.vx,cam.vy);
+  const vx=roi.x+(sx/sw+.5)/sc,vy=roi.y+(sy/sw+.5)/sc;
+  if(cam.H){const[x,y]=hApply(cam.H,vx,vy);det=centreGate(cam.cg||(cam.cg={}),true,x,y,now);if(det){cam.x=x;cam.y=y}}
+  if(det){cam.vx=vx;cam.vy=vy;cam.lastSeen=now}
  }
  cam.det=det;
  if(rec.on)rec.log.push([Math.round(now-rec.t0),det?1:0,+cam.vx.toFixed(1),+cam.vy.toFixed(1),+cam.x.toFixed(2),+cam.y.toFixed(2),Math.round(o.maxD),+o.mean.toFixed(1),+o.conc.toFixed(2),o.rp]);
