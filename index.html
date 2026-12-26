@@ -95,7 +95,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.25 · 26 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.26 · 26 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -722,11 +722,11 @@ function updInfo(){
 }
 function camStop(){if(rec.on||rec.wait)stopRec();cam.gen++;if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;cam.det=false}
 async function camStart(devId,auto){
- if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg('Caméra indisponible : la page doit être ouverte en HTTPS (ou sur localhost), hors de claude.ai.');return false}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){cam.err='HTTPS';return false}
  camStop();camMsg('Ouverture de la caméra…');
  const c={audio:false,video:{width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:30}}};
  if(devId)c.video.deviceId={exact:devId};else c.video.facingMode={ideal:'environment'};
- try{cam.stream=await navigator.mediaDevices.getUserMedia(c)}catch(e){cam.stream=null;camMsg('Accès à la caméra refusé ou impossible ('+e.name+').');return false}
+ try{cam.stream=await navigator.mediaDevices.getUserMedia(c);cam.err=''}catch(e){cam.stream=null;cam.err=e.name;return false}
  cam.track=cam.stream.getVideoTracks()[0];vid.removeAttribute('src');vid.loop=false;vid.srcObject=cam.stream;
  await vid.play().catch(()=>{});
  if(!vid.videoWidth)await new Promise(r=>vid.addEventListener('loadedmetadata',r,{once:true}));
@@ -877,8 +877,13 @@ cv.addEventListener('pointerdown',e=>{
  else{cam.tmp.push([u,w]);if(cam.tmp.length===4){cam.step=-1;if(setCalib(cam.tmp.slice())){saveCalib();scheduleRecheck(5000);endCal();say('Calibration réussie.');return}else{clearCalib();cam.step=0;cam.tmp=[];updCalUI();return camMsg('Points incohérents (ordre attendu : haut, droite, bas, gauche). Recommencez : touchez le centre de la cible.')}}else cam.step++}
  updCalUI();camMsgUpd();
 });
-async function useCamera(){const ok=await camStart();setSource(ok?'camera':'mouse');if(!ok)camMsg('Caméra refusée ou indisponible : mode souris. Touchez « Calibration » pour réessayer.');return ok}
-function setSource(m){S.source=m;save();const c=m==='camera';
+async function useCamera(){const ok=await camStart();setSource(ok?'camera':'mouse');
+ if(!ok&&cam.err)camMsg(/NotAllowed|Security/.test(cam.err)
+  ?'Caméra refusée. Touchez « Activer la caméra » pour la redemander. Si rien ne se passe : sur iPhone, Réglages › Safari › Caméra › « Autoriser » (ou, dans Safari, « aA » › Réglages du site web › Caméra), puis relancez le site.'
+  :cam.err==='HTTPS'?'Caméra indisponible : la page doit être ouverte en HTTPS (ou sur localhost), hors de claude.ai.'
+  :'Caméra indisponible ('+cam.err+'). Touchez « Activer la caméra » pour réessayer.');
+ return ok}
+function setSource(m){S.source=m;save();const c=m==='camera';$('#calBtn').textContent=c?'Calibration':'Activer la caméra'; // en mode souris, ce bouton (re)demande la caméra
  if(!c){camStop();cam.cal=false;updCalUI()}
  $('#camView').hidden=!c;$('#fig').hidden=c;$('#bBlind').hidden=c;$('#keysHint').hidden=c;$('#recBtn').hidden=!c;$('#mouseBtn').textContent=c?'Mode souris':'Mode caméra';
  $('#hint').textContent=c?'Visez la cible avec le pointeur laser et guidez-vous à l’oreille. '+(S.trigger==='flick'?'Pour tirer : secousse vers le haut, puis laser éteint ou hors de la cible.':'Pour tirer : éteignez le laser ; le tir est validé au bout d’une seconde.')
