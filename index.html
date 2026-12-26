@@ -49,6 +49,7 @@ a.btn{display:inline-flex;align-items:center;font:600 16px Barlow,sans-serif;min
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
 .seg button{border:0;border-radius:0;min-width:7.5em}.seg button+button{border-left:1.5px solid var(--line)}
 .seg button[aria-pressed=true]{background:var(--red);color:var(--on)}
+#axBtn{min-width:5em}
 .recbar{align-items:center}.recstate{font-weight:600;color:var(--red);font-variant-numeric:tabular-nums}
 .links{display:flex;flex-wrap:wrap;gap:10px;padding-top:0}
 .cam{max-width:1240px}
@@ -94,7 +95,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.20 · 26 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.21 · 26 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -136,6 +137,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <div class="segs">
    <div class="seg" role="group" aria-label="Mode sonore"><button data-seg="mode" data-v="dist">Tonalité</button><button data-seg="mode" data-v="axes">Hauteur + rythme</button></div>
    <div class="seg" role="group" aria-label="Annonce de la direction"><button data-seg="dir" data-v="clock">« 5 heures »</button><button data-seg="dir" data-v="short">« bas-droite »</button></div>
+   <div class="seg" role="group" aria-label="Notes des axes"><button id="axBtn" aria-pressed="false">Axes</button></div>
    <div class="seg" role="group" aria-label="Déclenchement du tir"><button data-seg="trigger" data-v="off">Tir : éteindre</button><button data-seg="trigger" data-v="flick">Secousse</button></div>
   </div>
  </div>
@@ -255,6 +257,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <li><b>Hauteur + rythme</b> (mode Axes) : la hauteur des bips indique le haut et le bas (aigu = haut) ; leur rythme indique la gauche et la droite. L’option « Inverser » échange les deux. Deux curseurs règlent l’intervalle des bips lents et rapides.</li>
   <li><b>Stéréo</b> : avec des écouteurs, le son se déplace à gauche ou à droite avec le point.</li>
   <li><b>Centre</b> : dans l’anneau 5, une nappe douce s’ajoute ; dans l’anneau 6, un accord clair remplace les autres sons.</li>
+  <li><b>Axes</b> (bouton à côté du format des directions) : une note douce quand le point traverse un axe, plus aiguë pour l’axe vertical, plus grave pour l’axe horizontal.</li>
   <li><b>Hors cible</b> : un tic grave, lent, et toutes les 3 s une annonce de la position du point (« Hors cible, en haut »), selon le format de direction choisi. Le point est repéré jusqu’à environ 1,5 cible du centre, même avant d’avoir touché la cible, s’il reste visible et bouge pendant une demi-seconde. Sur la cible aussi, le suivi ne démarre que sur un point vu continûment, qui bouge (une main) sans sauter : les chiffres et le logo, immobiles, sont ignorés. Laser éteint : silence.</li>
  </ul>
 
@@ -291,7 +294,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 const R=[90.1,73.8,58.2,42.3,26.4,9.9]; // rayons des anneaux 1..6 (demi-côté de la cible = 100)
 const $=s=>document.querySelector(s);
 const svg=$('#target'),fig=$('#fig'),dot=$('#dot');
-const DEF={mode:'dist',tempo:'mono',slow:0.3,fast:0.08,invert:false,stereo:true,center:'56',vol:0.7,laser:'hold',trigger:'off',win:0.3,flick:3,flickDir:'up',tremor:0.3,dir:'clock',rate:1.1,size:15,source:'mouse',camThr:80,camHold:200,outVoice:true,conf:1,v:2};
+const DEF={mode:'dist',tempo:'mono',slow:0.3,fast:0.08,invert:false,stereo:true,center:'56',vol:0.7,laser:'hold',trigger:'off',axisNotes:false,win:0.3,flick:3,flickDir:'up',tremor:0.3,dir:'clock',rate:1.1,size:15,source:'mouse',camThr:80,camHold:200,outVoice:true,conf:1,v:2};
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 let S={...DEF,...load('cibleSonore.settings',{})};
 if(!(S.v>=2)){Object.assign(S,{camThr:DEF.camThr,camHold:DEF.camHold,flick:DEF.flick,v:2})} // réglages validés sur vidéos réelles
@@ -345,10 +348,19 @@ function shotSound(){if(!A)return;const c=A.ctx,t=c.currentTime+.005,o=c.createO
  o.connect(g).connect(A.master);o.start(t);o.stop(t+.1)}
 
 let pauseUntil=0,pauseT=0,outSince=0,nextOut=0;
+// note douce (cloche) au passage d'un axe : sinus + octave, attaque brève, extinction exponentielle
+function softNote(t,f){const g=A.ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.2,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+.45);g.connect(A.out);
+ for(const[m,v]of[[1,1],[2,.25]]){const o=A.ctx.createOscillator(),h=A.ctx.createGain();o.type='sine';o.frequency.value=f*m;h.gain.value=v;o.connect(h).connect(g);o.start(t);o.stop(t+.5)}}
+// passage d'un axe, avec une petite zone morte (1,5 unité ≈ 1 mm) pour ne pas répéter la note sur le tremblement
+function axisNotes(x,y,t){const dz=1.5,sx=x>dz?1:x<-dz?-1:A.sx,sy=y>dz?1:y<-dz?-1:A.sy;
+ if(A.sx&&sx!==A.sx&&t-(A.tx??-1)>.12){softNote(t+.005,784);A.tx=t} // axe vertical : sol
+ if(A.sy&&sy!==A.sy&&t-(A.ty??-1)>.12){softNote(t+.005,523);A.ty=t} // axe horizontal : do
+ A.sx=sx;A.sy=sy}
 function guide(on,x,y,now){
  if(!A)return;const t=A.ctx.currentTime,set=(p,v,tc)=>p.setTargetAtTime(v,t,tc||.02);
  const silent=!on||now<pauseUntil,d=Math.hypot(x,y);
  const zone=silent?'none':d<=centerR()?'center':d>R[0]?'out':'in';
+ if(S.axisNotes&&!silent&&d<=R[0])axisNotes(x,y,t);else A.sx=A.sy=0;
  if(A.pan)set(A.pan.pan,S.stereo&&!silent?clamp(x/R[0],-1,1):0,.03);
  set(A.chord.gain,zone==='center'?.3:0,.015);
  set(A.hum.gain,zone==='in'&&S.center==='56'&&d<=R[4]?.12:0,.02); // nappe de l'anneau 5
@@ -962,10 +974,11 @@ addEventListener('blur',()=>{space=false;ptr.down=false});
 
 /* ---------- Réglages ---------- */
 function syncCtl(){document.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k,o=document.querySelector(`[data-o="${k}"]`);if(el.type==='checkbox')el.checked=!!S[k];else el.value=S[k];if(o&&outFmt[k])o.textContent=outFmt[k](S[k])});
- document.querySelectorAll('[data-seg]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.seg]===b.dataset.v)))}
+ document.querySelectorAll('[data-seg]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.seg]===b.dataset.v)));$('#axBtn').setAttribute('aria-pressed',String(!!S.axisNotes))}
 document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{ensureAudio();S[b.dataset.seg]=b.dataset.v;save();syncCtl();render();
  const k=b.dataset.seg;if(k==='trigger')updSource();
  say(k==='mode'?(S.mode==='dist'?'Mode tonalité.':'Mode hauteur et rythme.'):k==='dir'?(S.dir==='clock'?'Directions en heures.':'Directions en mots.'):(S.trigger==='off'?'Tir en éteignant le laser.':'Tir par secousse vers le haut.'))});
+$('#axBtn').onclick=()=>{ensureAudio();S.axisNotes=!S.axisNotes;save();syncCtl();say(S.axisNotes?'Notes des axes activées.':'Notes des axes désactivées.')};
 const outFmt={vol:v=>Math.round(v*100)+' %',win:v=>fmt(+v)+' s',flick:v=>fmt(+v)+' cm',rate:v=>fmt(+v)+'×',tremor:v=>fmt(+v)+' cm',slow:v=>fmt(+v,2)+' s',fast:v=>fmt(+v,2)+' s',camThr:v=>String(v),camHold:v=>v+' ms',conf:v=>fmt(+v)+' s'};
 $('#bReset').onclick=()=>{S={...DEF};save();location.reload()};
 document.querySelectorAll('[data-k]').forEach(el=>{
