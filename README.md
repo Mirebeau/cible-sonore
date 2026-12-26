@@ -10,6 +10,8 @@ Conçu pour les cibles cartonnées de 15 cm à 6 anneaux (disque crème sur fond
 
 Tout tient dans `index.html` (HTML, CSS et JavaScript, sans dépendance). La caméra nécessite HTTPS, ou `localhost`.
 
+Version imprimable : [mode d'emploi (PDF)](mode-emploi.pdf).
+
 ## Mode d'emploi
 
 ### 1. Préparer le téléphone (une fois)
@@ -33,7 +35,7 @@ Tout tient dans `index.html` (HTML, CSS et JavaScript, sans dépendance). La cam
 
 ### 4. Tirer
 
-- Appuyer une fois sur **Activer le son**.
+- **Toucher l'écran une fois** (n'importe où) pour activer le son : Safari l'exige avant de jouer des sons ou de faire parler la voix.
 - Allumer le laser et le diriger vers la cible en se guidant à l'oreille :
   - **sur la cible** : une tonalité, de plus en plus aiguë en s'approchant du centre (mode « Tonalité »), ou des bips dont la hauteur et le rythme indiquent la position (mode « Hauteur + rythme ») ; un accord au centre ;
   - **hors de la cible** (jusqu'à environ une cible et demie du centre) : un tic grave et, toutes les 3 secondes, la direction (« Hors cible, en haut ») ;
@@ -46,7 +48,7 @@ Tout tient dans `index.html` (HTML, CSS et JavaScript, sans dépendance). La cam
 
 ### 5. Avec VoiceOver
 
-Une fois le son activé, le bouton du bas devient **Couper la voix des boutons** : il supprime les confirmations vocales des boutons (déjà lues par VoiceOver). Le guidage sonore et l'annonce des scores restent toujours actifs.
+Le bouton en bas de l'accueil (« Activer le son » avant le premier toucher) devient alors **Couper la voix des boutons** : il supprime les confirmations vocales des boutons (déjà lues par VoiceOver). Le guidage sonore et l'annonce des scores restent toujours actifs.
 
 ### 6. Réglages avancés et dépannage
 
