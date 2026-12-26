@@ -10,6 +10,50 @@ Conçu pour les cibles cartonnées de 15 cm à 6 anneaux (disque crème sur fond
 
 Tout tient dans `index.html` (HTML, CSS et JavaScript, sans dépendance). La caméra nécessite HTTPS, ou `localhost`.
 
+## Mode d'emploi
+
+### 1. Préparer le téléphone (une fois)
+
+- Ouvrir le site dans Safari, puis Partager › **Sur l'écran d'accueil** : il s'ouvre ensuite comme une application.
+- Réglages › Safari › Caméra › **Autoriser**, pour ne pas avoir à redonner la permission à chaque fois.
+- Désactiver le **mode silencieux** : sinon les bips sont muets (la voix, elle, passe).
+- Pour une longue séance : téléphone **branché**, luminosité au minimum (l'écran n'est pas utile au tireur).
+
+### 2. Installer la cible et le téléphone (avec une personne voyante)
+
+- Fixer la cible au mur et poser le téléphone sur un support stable (pied, perche), à côté du tireur ou face à la cible. Le téléphone ne doit plus bouger ensuite.
+- La cible doit être entière dans l'image, avec un peu de mur autour. Pendant la calibration, Zoom + / − agrandit l'image affichée pour toucher plus facilement une cible lointaine.
+- Pièce **éclairée** pour la calibration (le tir, lui, fonctionne aussi dans le noir).
+
+### 3. Calibrer
+
+- Appuyer sur **Calibration**, puis toucher la cible sur l'image. Après un compte à rebours de 3 secondes (ne plus toucher le téléphone), la cible est repérée automatiquement : « Calibration réussie ».
+- En cas d'échec, l'image s'agrandit autour du point touché : toucher à nouveau le centre de la cible, ou utiliser la **calibration manuelle** (toucher les 4 points où la croix coupe le cercle extérieur : haut, droite, bas, gauche).
+- La calibration est mémorisée. Elle est vérifiée automatiquement ; si la cible ou le téléphone a bougé, un message demande de recalibrer.
+
+### 4. Tirer
+
+- Appuyer une fois sur **Activer le son**.
+- Allumer le laser et le diriger vers la cible en se guidant à l'oreille :
+  - **sur la cible** : une tonalité, de plus en plus aiguë en s'approchant du centre (mode « Tonalité »), ou des bips dont la hauteur et le rythme indiquent la position (mode « Hauteur + rythme ») ; un accord au centre ;
+  - **hors de la cible** (jusqu'à environ une cible et demie du centre) : un tic grave et, toutes les 3 secondes, la direction (« Hors cible, en haut ») ;
+  - option **Axes** : une note douce quand le point traverse un axe (plus aiguë pour l'axe vertical, plus grave pour l'axe horizontal).
+- **Tirer** selon le mode choisi :
+  - **Tir : éteindre** : viser au moins 0,3 s, puis éteindre le laser. Le tir est validé au bout d'une seconde ;
+  - **Secousse** : donner un petit coup vers le haut, puis éteindre le laser ou sortir de la cible.
+- Un « toc » marque le tir, puis la voix annonce le score et la direction (« 4, à 2 heures »). Le meilleur point des dernières 0,3 s avant le tir est retenu.
+- **Nouvelle série** remet le compteur à zéro. Les directions peuvent être dites en heures (« 5 heures ») ou en mots (« bas-droite »).
+
+### 5. Avec VoiceOver
+
+Une fois le son activé, le bouton du bas devient **Couper la voix des boutons** : il supprime les confirmations vocales des boutons (déjà lues par VoiceOver). Le guidage sonore et l'annonce des scores restent toujours actifs.
+
+### 6. Réglages avancés et dépannage
+
+- **Réglages avancés** : volume, vitesse de la voix, taille de la cible, durée de la fenêtre du meilleur point, amplitude de la secousse, sensibilité de la caméra… En haut : **Revenir aux réglages par défaut**.
+- Le point n'est pas détecté : vérifier l'éclairage, le zoom, la stabilité du téléphone, et recalibrer.
+- Pour signaler un problème : **Enregistrer une vidéo** (en haut des Réglages avancés) revient à l'accueil, attend 5 secondes, puis filme la cible. ⏹ arrête l'enregistrement, ⬇ télécharge la vidéo (le journal des détections y est inclus). L'enregistrer dans « Fichiers » plutôt que dans Photos, et l'envoyer.
+
 **Sécurité laser** : ne jamais viser les yeux, une personne ou un animal ; personne entre le tireur et la cible ; pointeur de classe 1 ou 2 uniquement.
 
 Réalisé par Claude (IA d'Anthropic) sous la supervision de J.M. Mirebeau.
