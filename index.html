@@ -95,7 +95,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.23 · 26 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.24 · 26 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -158,7 +158,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
  </section>
 </main>
 <nav class="band links">
- <a class="btn" href="#reglages">Réglages avancés</a><a class="btn" href="#aide">Aide</a><button id="mouseBtn">Mode souris</button><button id="start">Activer le son</button>
+ <a class="btn" href="#reglages">Réglages avancés</a><a class="btn" href="#aide">Aide</a><button id="start">Activer le son</button>
 </nav>
 <p class="band note" style="text-align:center;margin:0 auto 24px">La caméra et l’écran restent allumés en permanence : pour une longue séance, laissez le téléphone branché.</p>
 <p class="band note">Ne visez jamais une personne ou un animal : voir les <a href="#aide">consignes de sécurité laser</a>. Site réalisé par Claude (IA d’Anthropic) sous la supervision de J.M. Mirebeau.</p>
@@ -169,7 +169,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 <section class="band">
  <p><a class="btn" href="#">← Retour à la cible</a></p>
  <h2 class="big">Réglages avancés</h2>
- <p class="btns"><button id="bReset">Revenir aux réglages par défaut</button><button id="recBtn" hidden>Enregistrer une vidéo</button></p>
+ <p class="btns"><button id="bReset">Revenir aux réglages par défaut</button><button id="recBtn" hidden>Enregistrer une vidéo</button><button id="mouseBtn">Mode souris</button></p>
  <div class="settings">
   <fieldset><legend>Guidage sonore</legend>
    <label>Mode<select data-k="mode"><option value="axes">Axes : hauteur du son + rythme des bips</option><option value="dist">Distance : une tonalité, plus aiguë près du centre</option></select></label>
@@ -885,7 +885,8 @@ function setSource(m){S.source=m;save();const c=m==='camera';
   :S.laser==='hold'?'Mode souris : maintenez le clic (ou Espace) pour allumer le laser, guidez-vous à l’oreille, relâchez pour tirer.':'Mode souris : le laser suit la souris sur la cible. Tirez avec la touche Entrée.';
  if(!c)$('#camMsg').textContent='';else camMsgUpd()}
 const updSource=()=>setSource(S.source);
-$('#mouseBtn').onclick=()=>{ensureAudio();if(S.source==='camera')setSource('mouse');else useCamera()};
+$('#mouseBtn').onclick=()=>{ensureAudio();if(location.hash)location.hash=''; // retour à l'accueil, où se joue le mode choisi
+ if(S.source==='camera')setSource('mouse');else useCamera()};
 
 /* Règle de tir, appelée à chaque image (aussi rejouée hors ligne par outils/annoter, qui l'extrait d'ici). */
 function shotStep(now,on,x,y,tObs=now){ // tObs : instant de la dernière observation réelle du point (caméra : dernière détection)

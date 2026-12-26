@@ -50,7 +50,7 @@ Une fois le son activé, le bouton du bas devient **Couper la voix des boutons**
 
 ### 6. Réglages avancés et dépannage
 
-- **Réglages avancés** : volume, vitesse de la voix, taille de la cible, durée de la fenêtre du meilleur point, amplitude de la secousse, sensibilité de la caméra… En haut : **Revenir aux réglages par défaut**.
+- **Réglages avancés** : volume, vitesse de la voix, taille de la cible, durée de la fenêtre du meilleur point, amplitude de la secousse, sensibilité de la caméra… En haut : **Revenir aux réglages par défaut**, et **Mode souris** / **Mode caméra** (le mode souris permet d'essayer sans caméra ni laser, au trackpad ou à la souris).
 - Le point n'est pas détecté : vérifier l'éclairage, le zoom, la stabilité du téléphone, et recalibrer.
 - Pour signaler un problème : **Enregistrer une vidéo** (en haut des Réglages avancés) revient à l'accueil, attend 5 secondes, puis filme la cible. ⏹ arrête l'enregistrement, ⬇ télécharge la vidéo (le journal des détections y est inclus). L'enregistrer dans « Fichiers » plutôt que dans Photos, et l'envoyer.
 
