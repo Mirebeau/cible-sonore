@@ -95,7 +95,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.26 · 26 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.27 · 26 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -879,7 +879,7 @@ cv.addEventListener('pointerdown',e=>{
 });
 async function useCamera(){const ok=await camStart();setSource(ok?'camera':'mouse');
  if(!ok&&cam.err)camMsg(/NotAllowed|Security/.test(cam.err)
-  ?'Caméra refusée. Touchez « Activer la caméra » pour la redemander. Si rien ne se passe : sur iPhone, Réglages › Safari › Caméra › « Autoriser » (ou, dans Safari, « aA » › Réglages du site web › Caméra), puis relancez le site.'
+  ?'Caméra refusée. Touchez « Activer la caméra » pour la redemander. Si rien ne se passe : dans Safari, touchez « aA » à gauche de l’adresse › Réglages du site web › Caméra › « Autoriser », puis relancez le site.'
   :cam.err==='HTTPS'?'Caméra indisponible : la page doit être ouverte en HTTPS (ou sur localhost), hors de claude.ai.'
   :'Caméra indisponible ('+cam.err+'). Touchez « Activer la caméra » pour réessayer.');
  return ok}

@@ -15,7 +15,7 @@ Tout tient dans `index.html` (HTML, CSS et JavaScript, sans dépendance). La cam
 ### 1. Préparer le téléphone (une fois)
 
 - Ouvrir le site dans Safari, puis Partager › **Sur l'écran d'accueil** : il s'ouvre ensuite comme une application.
-- Réglages › Safari › Caméra › **Autoriser**, pour ne pas avoir à redonner la permission à chaque fois.
+- Autoriser la caméra **pour ce site seulement**, pour ne pas avoir à redonner la permission à chaque fois : dans Safari, sur la page du site, bouton « aA » à gauche de la barre d'adresse › **Réglages du site web** › Caméra › **Autoriser**. Vérifier ensuite en lançant le site depuis l'écran d'accueil ; s'il redemande la caméra, répondre « Autoriser ». (Éviter Réglages › Safari › Caméra › Autoriser : ce réglage vaut pour tous les sites.)
 - Désactiver le **mode silencieux** : sinon les bips sont muets (la voix, elle, passe).
 - Pour une longue séance : téléphone **branché**, luminosité au minimum (l'écran n'est pas utile au tireur).
 
@@ -51,7 +51,7 @@ Une fois le son activé, le bouton du bas devient **Couper la voix des boutons**
 ### 6. Réglages avancés et dépannage
 
 - **Réglages avancés** : volume, vitesse de la voix, taille de la cible, durée de la fenêtre du meilleur point, amplitude de la secousse, sensibilité de la caméra… En haut : **Revenir aux réglages par défaut**, et **Mode souris** / **Mode caméra** (le mode souris permet d'essayer sans caméra ni laser, au trackpad ou à la souris).
-- Caméra refusée par erreur : le site passe en mode souris et le bouton **Activer la caméra** apparaît à la place de Calibration. S'il ne redemande rien : Réglages › Safari › Caméra › « Autoriser » (ou, dans Safari, « aA » › Réglages du site web › Caméra), puis relancer le site.
+- Caméra refusée par erreur : le site passe en mode souris et le bouton **Activer la caméra** apparaît à la place de Calibration. S'il ne redemande rien : dans Safari, « aA » › Réglages du site web › Caméra › « Autoriser », puis relancer le site. En dernier recours seulement : Réglages › Safari › Caméra (réglage valable pour tous les sites).
 - Le point n'est pas détecté : vérifier l'éclairage, le zoom, la stabilité du téléphone, et recalibrer.
 - Pour signaler un problème : **Enregistrer une vidéo** (en haut des Réglages avancés) revient à l'accueil, attend 5 secondes, puis filme la cible. ⏹ arrête l'enregistrement, ⬇ télécharge la vidéo (le journal des détections y est inclus). L'enregistrer dans « Fichiers » plutôt que dans Photos, et l'envoyer.
 
