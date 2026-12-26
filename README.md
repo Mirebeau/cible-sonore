@@ -10,7 +10,7 @@ Conçu pour les cibles cartonnées de 15 cm à 6 anneaux (disque crème sur fond
 
 Tout tient dans `index.html` (HTML, CSS et JavaScript, sans dépendance). La caméra nécessite HTTPS, ou `localhost`.
 
-Version imprimable : [mode d'emploi (PDF)](mode-emploi.pdf).
+Version imprimable : [télécharger le mode d'emploi (PDF)](https://github.com/Mirebeau/cible-sonore/raw/main/mode-emploi.pdf).
 
 ## Mode d'emploi
 
