@@ -94,7 +94,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.15 · 10 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.16 · 26 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -750,8 +750,8 @@ async function calibrateAt(u,v){
  const caps=cam.track&&cam.track.getCapabilities?cam.track.getCapabilities():{},src=srcAt(u,v,4),lum=viewLum(src),dark=lum<70,wasOn=$('#torch').checked;let lit=false,pts=null;
  try{
   if(dark&&caps.torch&&!wasOn){camMsg('Image sombre : j’allume la lampe le temps de la calibration…');lit=await setTorch(true);if(lit)await wait(900)}
-  camMsg('Recherche de la cible…');await wait(30);
-  pts=findTarget(u,v);
+  // plusieurs images successives : une image floue (perche ou téléphone qui bouge encore) ne suffit plus à faire échouer
+  for(let k=0;k<8&&!pts;k++){camMsg('Recherche de la cible…'+(k?` (essai ${k+1})`:''));await wait(k?250:30);pts=findTarget(u,v)}
  }catch(e){console.error(e)}
  if(lit){await setTorch(false);cam.bg=null}
  calBusy=false;
@@ -800,7 +800,8 @@ $('#recBtn').onclick=()=>{
  if(!cam.stream||!cam.track)return camMsg('Démarrez la caméra (on ne peut pas enregistrer une vidéo ouverte depuis un fichier).');
  if(!window.MediaRecorder)return camMsg('Enregistrement vidéo non disponible dans ce navigateur.');
  // on remonte voir la vidéo, puis minuteur de 5 s (le temps de lâcher le téléphone et que le support se stabilise)
- scrollTo({top:0,behavior:'smooth'});ensureAudio();
+ // remontée immédiate (sans animation, qu'un doigt encore posé pourrait interrompre), répétée par sécurité
+ const top=()=>{scrollTo(0,0);if(document.scrollingElement)document.scrollingElement.scrollTop=0};top();setTimeout(top,150);setTimeout(top,600);ensureAudio();
  $('#recBar').hidden=false;$('#recStop').hidden=false;$('#recOut').innerHTML='';$('#recBtn').textContent='Annuler la vidéo';
  let k=5;const step=()=>{if(k===0){clearInterval(rec.wait);rec.wait=0;return startRec()}
   $('#recState').textContent=`Départ dans ${k} s`;if(A)beep(A.ctx.currentTime+.01,660,.06,'sine',.3);k--};
