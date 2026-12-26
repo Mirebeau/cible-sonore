@@ -94,7 +94,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 </head>
 <body>
 <header class="band top">
- <h1>Cible sonore <small class="ver">v1.19 · 26 déc.</small></h1>
+ <h1>Cible sonore <small class="ver">v1.20 · 26 déc.</small></h1>
  <p id="hint" class="hint"></p>
 </header>
 
@@ -255,7 +255,7 @@ output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
   <li><b>Hauteur + rythme</b> (mode Axes) : la hauteur des bips indique le haut et le bas (aigu = haut) ; leur rythme indique la gauche et la droite. L’option « Inverser » échange les deux. Deux curseurs règlent l’intervalle des bips lents et rapides.</li>
   <li><b>Stéréo</b> : avec des écouteurs, le son se déplace à gauche ou à droite avec le point.</li>
   <li><b>Centre</b> : dans l’anneau 5, une nappe douce s’ajoute ; dans l’anneau 6, un accord clair remplace les autres sons.</li>
-  <li><b>Hors cible</b> : un tic grave, lent, et toutes les 3 s une annonce de la position du point (« Hors cible, en haut »), selon le format de direction choisi. Le point est repéré jusqu’à environ 1,5 cible du centre, même avant d’avoir touché la cible, s’il reste visible et bouge pendant une demi-seconde. Laser éteint : silence.</li>
+  <li><b>Hors cible</b> : un tic grave, lent, et toutes les 3 s une annonce de la position du point (« Hors cible, en haut »), selon le format de direction choisi. Le point est repéré jusqu’à environ 1,5 cible du centre, même avant d’avoir touché la cible, s’il reste visible et bouge pendant une demi-seconde. Sur la cible aussi, le suivi ne démarre que sur un point vu continûment, qui bouge (une main) sans sauter : les chiffres et le logo, immobiles, sont ignorés. Laser éteint : silence.</li>
  </ul>
 
  <h3>Le tir</h3>
@@ -360,7 +360,7 @@ function guide(on,x,y,now){
  if(!(zone==='out'||(zone==='in'&&S.mode==='axes'))){A.next=0;return}
  if(A.next<t)A.next=t+.01;
  while(A.next<t+.08){
-  if(zone==='out'){beep(A.next,150,.06,'square',.1);A.next+=.6;continue}
+  if(zone==='out'){beep(A.next,190,.04,'triangle',.12);A.next+=.6;continue} // tic grave, léger (onde triangle, plus court)
   const h=clamp(x/R[0],-1,1),v=clamp(-y/R[0],-1,1),pv=S.invert?h:v,tv=S.invert?v:h;
   beep(A.next,660*Math.pow(2,pv),.05,'sine',.5);
   const lo=Math.max(S.slow,S.fast),hi=Math.min(S.slow,S.fast);
@@ -601,14 +601,17 @@ function detect(cur,bg,red,pw,ph,st,thr,acq){
   if(!c)c=first}
  if(!c)c={mx:0,my:0,maxD:0,conc:0,rp:0};
  const dist=Math.hypot(c.mx-st.px,c.my-st.py);
- st.run=cand?(st.run>0&&dist<=40?st.run+1:1):0;
+ st.run=cand?(st.run>0&&dist<=(st.trk?40:20)?st.run+1:1):0; // à l'accroche : pas de saut de plus de 20 px d'une image à l'autre
  if(st.run===1){st.r0x=c.mx;st.r0y=c.my;st.rmax=0}else if(st.run>1)st.rmax=Math.max(st.rmax,Math.hypot(c.mx-st.r0x,c.my-st.r0y)); // déplacement depuis le début de la série
  if(cand){st.px=c.mx;st.py=c.my}
  // point parfaitement immobile pendant ~1,5 s : reflet ou chiffre, pas une main
  if(cand&&Math.abs(c.mx-(st.ax??-99))<=1&&Math.abs(c.my-(st.ay??-99))<=1)st.still=(st.still||0)+1;else{st.still=0;st.ax=c.mx;st.ay=c.my}
  const ghost=cand&&st.still>45;if(ghost)cand=false;
- // accroche hors cible (hard 3) : présence continue 0,5 s (15 images sans saut) ET mouvement réel (≥ 4 px) : écarte reflets et dessins du mur
- const det=cand&&(st.trk||(st.hard===3?st.run>=15&&st.rmax>=4:st.run>=(st.hard?6:3)));
+ // accroche (le suivi ne démarre qu'ainsi) : point vu continûment, sans saut, et qui bouge vraiment (pas immobile) ;
+ // écarte reflets, chiffres et logo. Cible : 8 images (0,27 s) et 3 px ; chiffres/logo/centre : 12 images et 4 px ;
+ // autour de la cible : 15 images (0,5 s) et 4 px.
+ const need=st.hard===3?[15,4]:st.hard?[12,4]:[8,3];
+ const det=cand&&(st.trk||st.run>=need[0]&&st.rmax>=need[1]);
  if(det){st.trk=true;st.miss=0;st.lvl=st.lvl?.8*st.lvl+.2*c.maxD:c.maxD}else if(++st.miss>8){st.trk=false;st.lvl=0}
  return{det,ghost,mx:c.mx,my:c.my,maxD:c.maxD,mean,conc:c.conc,rp:c.rp};
 }
